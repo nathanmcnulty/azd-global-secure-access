@@ -13,7 +13,7 @@ BeforeAll {
     function global:New-Context {
         param([string]$TenantId=$script:tenant, [string]$Account=$script:account,
         [string]$AuthType='Delegated', [string]$ContextScope='Process', [string[]]$Scopes=$script:scopes)
-        [pscustomobject]@{ TenantId=$TenantId; Environment='Global'; Account=$Account; AuthType=$AuthType; ContextScope=$ContextScope; Scopes=$Scopes }
+        [pscustomobject]@{ TenantId=$TenantId; Environment='Global'; Account=$Account; AuthType=$AuthType; TokenCredentialType='InteractiveBrowser'; ContextScope=$ContextScope; Scopes=$Scopes }
     }
 }
 
@@ -68,7 +68,7 @@ Describe 'GSA delegated Graph account and usability preflight' {
     }
 
     It 'rejects a wrong account before login or probe' {
-        $script:testContext = [pscustomobject]@{ TenantId=$tenant; Environment='Global'; Account='other@example.com'; AuthType='Delegated'; ContextScope='Process'; Scopes=$scopes }
+        $script:testContext = [pscustomobject]@{ TenantId=$tenant; Environment='Global'; Account='other@example.com'; AuthType='Delegated'; TokenCredentialType='InteractiveBrowser'; ContextScope='Process'; Scopes=$scopes }
         Mock -ModuleName Gsa.Common Get-MgContext { $script:testContext }
         { Connect-GsaGraph -Scopes $scopes -Environment Global -TenantId $tenant -ExpectedAccount $account -AllowInteractive:$true } | Should -Throw
         Should -Invoke -ModuleName Gsa.Common Connect-MgGraph -Times 0 -Exactly
@@ -76,7 +76,7 @@ Describe 'GSA delegated Graph account and usability preflight' {
     }
 
     It 'rejects an app-only context before login or probe' {
-        $script:testContext = [pscustomobject]@{ TenantId=$tenant; Environment='Global'; Account=$account; AuthType='AppOnly'; ContextScope='Process'; Scopes=$scopes }
+        $script:testContext = [pscustomobject]@{ TenantId=$tenant; Environment='Global'; Account=$account; AuthType='AppOnly'; TokenCredentialType='InteractiveBrowser'; ContextScope='Process'; Scopes=$scopes }
         Mock -ModuleName Gsa.Common Get-MgContext { $script:testContext }
         { Connect-GsaGraph -Scopes $scopes -Environment Global -TenantId $tenant -ExpectedAccount $account -AllowInteractive:$true } | Should -Throw
         Should -Invoke -ModuleName Gsa.Common Connect-MgGraph -Times 0 -Exactly
@@ -113,6 +113,9 @@ Describe 'GSA delegated Graph account and usability preflight' {
 
     It 'rejects a malformed cached <Field> before login or probe' -TestCases @(
         @{ Field = 'AuthType'; Value = 'Unknown' }
+        @{ Field = 'TokenCredentialType'; Value = 'DeviceCode' }
+        @{ Field = 'TokenCredentialType'; Value = 'Unknown' }
+        @{ Field = 'TokenCredentialType'; Value = '' }
         @{ Field = 'ContextScope'; Value = 'Unknown' }
         @{ Field = 'ContextScope'; Value = '' }
         @{ Field = 'Account'; Value = '' }
@@ -126,9 +129,19 @@ Describe 'GSA delegated Graph account and usability preflight' {
         Should -Invoke -ModuleName Gsa.Common Invoke-MgGraphRequest -Times 0 -Exactly
     }
 
+    It 'rejects an unlabelled credential before login and probe' {
+        $script:testContext = New-Context
+        $script:testContext.PSObject.Properties.Remove('TokenCredentialType')
+        Mock -ModuleName Gsa.Common Get-MgContext { $script:testContext }
+        { Connect-GsaGraph -Scopes $scopes -TenantId $tenant -ExpectedAccount $account } | Should -Throw '*context validation failed*'
+        Should -Invoke -ModuleName Gsa.Common Connect-MgGraph -Times 0 -Exactly
+        Should -Invoke -ModuleName Gsa.Common Invoke-MgGraphRequest -Times 0 -Exactly
+    }
+
     It 'rejects a post-login <Field> mismatch before the probe' -TestCases @(
         @{ Field = 'Account'; Value = 'other@example.com' }
         @{ Field = 'AuthType'; Value = 'AppOnly' }
+        @{ Field = 'TokenCredentialType'; Value = 'DeviceCode' }
         @{ Field = 'ContextScope'; Value = 'Process' }
         @{ Field = 'ContextScope'; Value = 'Unknown' }
     ) {

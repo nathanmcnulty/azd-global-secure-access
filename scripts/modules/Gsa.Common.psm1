@@ -140,6 +140,7 @@ function Connect-GsaGraph {
             -not $Context.PSObject.Properties['Environment'] -or
             -not $Context.PSObject.Properties['Scopes'] -or
             -not $Context.PSObject.Properties['AuthType'] -or
+            -not $Context.PSObject.Properties['TokenCredentialType'] -or
             -not $Context.PSObject.Properties['Account'] -or
             -not $Context.PSObject.Properties['ContextScope']) {
             throw 'Microsoft Graph context validation failed.'
@@ -149,6 +150,7 @@ function Connect-GsaGraph {
             $contextTenant -eq [guid]::Empty -or
             [string]::IsNullOrWhiteSpace([string]$Context.Environment) -or
             [string]$Context.AuthType -ine 'Delegated' -or
+            [string]$Context.TokenCredentialType -ine 'InteractiveBrowser' -or
             [string]::IsNullOrWhiteSpace([string]$Context.Account) -or
             [string]$Context.Account -ine $expectedAccountName -or
             [string]$Context.ContextScope -notin @('CurrentUser', 'Process') -or

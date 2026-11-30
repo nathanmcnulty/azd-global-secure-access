@@ -134,7 +134,8 @@ authorization and the exact target tenant; its resulting context is checked
 again. Readiness reports a failed tenant
 consistency check and makes no Graph request when its configured tenant is absent
 or invalid. Every Graph caller also requires `GSA_GRAPH_EXPECTED_ACCOUNT` and
-checks the cached context for delegated `AuthType`, the expected `Account`, and
+checks the cached context for delegated `AuthType`, browser-backed
+`TokenCredentialType=InteractiveBrowser`, the expected `Account`, and
 `ContextScope` of `CurrentUser` or `Process`. `GSA_GRAPH_ALLOW_INTERACTIVE`
 defaults to false; only true explicitly permits the normal broker/browser login
 when no usable context or required scopes exist. After context validation the
