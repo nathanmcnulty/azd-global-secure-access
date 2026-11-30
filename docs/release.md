@@ -9,10 +9,11 @@ This template uses Semantic Versioning while it remains pre-1.0. A minor version
 3. Confirm tests and CI perform no live Azure, Entra, Graph, Intune, router, connector, or tenant deployment.
 4. Review API maturity and supported-cloud statements against current official Microsoft documentation.
 5. Review every committed fixture and sample for identifying values, credentials, private certificate material, and other secret-shaped content.
-6. Merge the complete stack in order before tagging the resulting default-branch commit.
-7. Create release notes from the changelog and identify beta/preview gates and production limitations prominently.
+6. Merge the complete stack in order. Confirm that the active `v*` tag ruleset blocks updates and deletion before the maintainer signs and creates an annotated tag for the exact reviewed default-branch commit.
+7. Download the source archive from the tag workflow run and verify its provenance with `gh attestation verify <archive> --repo nathanmcnulty/azd-global-secure-access`.
+8. Create release notes from the changelog and identify beta/preview gates and production limitations prominently.
 
-Do not publish when validation is incomplete, the stack is partially merged, API maturity is uncertain, or a live deployment is required to make the release appear successful. This repository intentionally has no automatic release workflow or credential-bearing publication job.
+Do not publish when validation is incomplete, the stack is partially merged, API maturity is uncertain, or a live deployment is required to make the release appear successful. The [tag workflow](../.github/workflows/release-attestation.yml) verifies the signed annotated tag and uploads and attests the source archive. Branch pushes and pull requests cannot start that job. Signing, creating the tag, and publishing the verified archive are separate maintainer actions.
 
 ## Changelog policy
 
