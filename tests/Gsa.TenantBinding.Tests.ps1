@@ -92,7 +92,7 @@ Describe 'Explicit Microsoft Graph tenant binding' {
 
     It 'refuses a cached tenant mismatch before login even when scopes are missing' {
         Mock -ModuleName Gsa.Common Get-MgContext {
-            [pscustomobject]@{ TenantId = $foreignTenant; Environment = 'Global'; Account='operator@example.com'; AuthType='Delegated'; ContextScope='CurrentUser'; Scopes = @() }
+            [pscustomobject]@{ TenantId = $foreignTenant; Environment = 'Global'; Account='operator@example.com'; AuthType='Delegated'; TokenCredentialType='InteractiveBrowser'; ContextScope='CurrentUser'; Scopes = @() }
         }
 
         { Connect-GsaGraph -Scopes 'Scope.One' -Environment Global -TenantId $targetTenant -ExpectedAccount 'operator@example.com' } |
@@ -103,7 +103,7 @@ Describe 'Explicit Microsoft Graph tenant binding' {
 
     It 'refuses a cached cloud mismatch before login even when scopes are missing' {
         Mock -ModuleName Gsa.Common Get-MgContext {
-            [pscustomobject]@{ TenantId = $targetTenant; Environment = 'USGov'; Account='operator@example.com'; AuthType='Delegated'; ContextScope='CurrentUser'; Scopes = @() }
+            [pscustomobject]@{ TenantId = $targetTenant; Environment = 'USGov'; Account='operator@example.com'; AuthType='Delegated'; TokenCredentialType='InteractiveBrowser'; ContextScope='CurrentUser'; Scopes = @() }
         }
 
         { Connect-GsaGraph -Scopes 'Scope.One' -Environment Global -TenantId $targetTenant -ExpectedAccount 'operator@example.com' } |
@@ -113,8 +113,8 @@ Describe 'Explicit Microsoft Graph tenant binding' {
 
     It 'refuses a malformed cached context instead of replacing it' -TestCases @(
         @{ Context = [pscustomobject]@{} }
-        @{ Context = [pscustomobject]@{ TenantId = 'not-a-guid'; Environment = 'Global'; Account='operator@example.com'; AuthType='Delegated'; ContextScope='CurrentUser'; Scopes = @('Scope.One') } }
-        @{ Context = [pscustomobject]@{ TenantId = '11111111-1111-1111-1111-111111111111'; Environment = 'Global'; Account='operator@example.com'; AuthType='Delegated'; ContextScope='CurrentUser'; Scopes = 'Scope.One' } }
+        @{ Context = [pscustomobject]@{ TenantId = 'not-a-guid'; Environment = 'Global'; Account='operator@example.com'; AuthType='Delegated'; TokenCredentialType='InteractiveBrowser'; ContextScope='CurrentUser'; Scopes = @('Scope.One') } }
+        @{ Context = [pscustomobject]@{ TenantId = '11111111-1111-1111-1111-111111111111'; Environment = 'Global'; Account='operator@example.com'; AuthType='Delegated'; TokenCredentialType='InteractiveBrowser'; ContextScope='CurrentUser'; Scopes = 'Scope.One' } }
     ) {
         param($Context)
 
@@ -125,7 +125,7 @@ Describe 'Explicit Microsoft Graph tenant binding' {
     }
 
     It 'reuses a matching tenant, cloud, and scope context' {
-        $context = [pscustomobject]@{ TenantId = $targetTenant; Environment = 'Global'; Account='operator@example.com'; AuthType='Delegated'; ContextScope='CurrentUser'; Scopes = @('Scope.One') }
+        $context = [pscustomobject]@{ TenantId = $targetTenant; Environment = 'Global'; Account='operator@example.com'; AuthType='Delegated'; TokenCredentialType='InteractiveBrowser'; ContextScope='CurrentUser'; Scopes = @('Scope.One') }
         Mock -ModuleName Gsa.Common Get-MgContext { $context }
 
         $result = Connect-GsaGraph -Scopes 'Scope.One' -Environment Global -TenantId $targetTenant -ExpectedAccount 'operator@example.com'
@@ -138,7 +138,7 @@ Describe 'Explicit Microsoft Graph tenant binding' {
         Mock -ModuleName Gsa.Common Get-MgContext {
             $script:contextRead++
             if ($script:contextRead -eq 1) { return $null }
-            [pscustomobject]@{ TenantId = $targetTenant; Environment = 'Global'; Account='operator@example.com'; AuthType='Delegated'; ContextScope='CurrentUser'; Scopes = @('Scope.One') }
+            [pscustomobject]@{ TenantId = $targetTenant; Environment = 'Global'; Account='operator@example.com'; AuthType='Delegated'; TokenCredentialType='InteractiveBrowser'; ContextScope='CurrentUser'; Scopes = @('Scope.One') }
         }
         Mock -ModuleName Gsa.Common Connect-MgGraph {}
 
@@ -155,9 +155,9 @@ Describe 'Explicit Microsoft Graph tenant binding' {
         Mock -ModuleName Gsa.Common Get-MgContext {
             $script:contextRead++
             if ($script:contextRead -eq 1) {
-                return [pscustomobject]@{ TenantId = $targetTenant; Environment = 'Global'; Account='operator@example.com'; AuthType='Delegated'; ContextScope='CurrentUser'; Scopes = @('Scope.One') }
+                return [pscustomobject]@{ TenantId = $targetTenant; Environment = 'Global'; Account='operator@example.com'; AuthType='Delegated'; TokenCredentialType='InteractiveBrowser'; ContextScope='CurrentUser'; Scopes = @('Scope.One') }
             }
-            [pscustomobject]@{ TenantId = $targetTenant; Environment = 'Global'; Account='operator@example.com'; AuthType='Delegated'; ContextScope='CurrentUser'; Scopes = @('Scope.One', 'Scope.Two') }
+            [pscustomobject]@{ TenantId = $targetTenant; Environment = 'Global'; Account='operator@example.com'; AuthType='Delegated'; TokenCredentialType='InteractiveBrowser'; ContextScope='CurrentUser'; Scopes = @('Scope.One', 'Scope.Two') }
         }
         Mock -ModuleName Gsa.Common Connect-MgGraph {}
 
@@ -182,7 +182,7 @@ Describe 'Explicit Microsoft Graph tenant binding' {
         Mock -ModuleName Gsa.Common Get-MgContext {
             $script:contextRead++
             if ($script:contextRead -eq 1) { return $null }
-            [pscustomobject]@{ TenantId = $foreignTenant; Environment = 'Global'; Account='operator@example.com'; AuthType='Delegated'; ContextScope='CurrentUser'; Scopes = @('Scope.One') }
+            [pscustomobject]@{ TenantId = $foreignTenant; Environment = 'Global'; Account='operator@example.com'; AuthType='Delegated'; TokenCredentialType='InteractiveBrowser'; ContextScope='CurrentUser'; Scopes = @('Scope.One') }
         }
         Mock -ModuleName Gsa.Common Connect-MgGraph {}
 
@@ -196,7 +196,7 @@ Describe 'Explicit Microsoft Graph tenant binding' {
         Mock -ModuleName Gsa.Common Get-MgContext {
             $script:contextRead++
             if ($script:contextRead -eq 1) { return $null }
-            [pscustomobject]@{ TenantId = $targetTenant; Environment = 'USGov'; Account='operator@example.com'; AuthType='Delegated'; ContextScope='CurrentUser'; Scopes = @('Scope.One') }
+            [pscustomobject]@{ TenantId = $targetTenant; Environment = 'USGov'; Account='operator@example.com'; AuthType='Delegated'; TokenCredentialType='InteractiveBrowser'; ContextScope='CurrentUser'; Scopes = @('Scope.One') }
         }
         Mock -ModuleName Gsa.Common Connect-MgGraph {}
 
@@ -210,7 +210,7 @@ Describe 'Explicit Microsoft Graph tenant binding' {
         Mock -ModuleName Gsa.Common Get-MgContext {
             $script:contextRead++
             if ($script:contextRead -eq 1) { return $null }
-            [pscustomobject]@{ TenantId = $targetTenant; Environment = 'Global'; Account='operator@example.com'; AuthType='Delegated'; ContextScope='CurrentUser'; Scopes = @() }
+            [pscustomobject]@{ TenantId = $targetTenant; Environment = 'Global'; Account='operator@example.com'; AuthType='Delegated'; TokenCredentialType='InteractiveBrowser'; ContextScope='CurrentUser'; Scopes = @() }
         }
         Mock -ModuleName Gsa.Common Connect-MgGraph {}
 
