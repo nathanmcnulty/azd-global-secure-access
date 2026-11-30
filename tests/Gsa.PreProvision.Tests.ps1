@@ -16,6 +16,12 @@ Describe 'Default foundation preprovision gates' {
     It 'accepts the packaged safe defaults without Graph beta acceptance' {
         (Invoke-PreProvisionFixture).failure | Should -BeNullOrEmpty
     }
+    It 'resolves a user principal when the optional idtyp claim is absent' {
+        $result = Invoke-PreProvisionFixture -Arguments @('-ResolveUserPrincipal')
+        $result.failure | Should -BeNullOrEmpty
+        $result.principalId | Should -BeExactly '33333333-3333-3333-3333-333333333333'
+        $result.principalType | Should -BeExactly 'User'
+    }
     It 'accepts absent forwarding selections without Graph beta acceptance' {
         (Invoke-PreProvisionFixture -Arguments @('-EmptyProfiles')).failure | Should -BeNullOrEmpty
     }

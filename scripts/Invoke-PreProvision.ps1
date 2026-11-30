@@ -35,12 +35,12 @@ function Get-AzurePrincipal {
         3 { $payload += '=' }
     }
     $claims = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($payload)) | ConvertFrom-Json
-    if (-not $claims.oid) {
+    if (-not $claims.PSObject.Properties['oid'] -or -not $claims.oid) {
         throw 'The Azure token has no oid claim.'
     }
     return [pscustomobject]@{
         Id   = $claims.oid
-        Type = if ($claims.idtyp -eq 'app') { 'ServicePrincipal' } else { 'User' }
+        Type = if ($claims.PSObject.Properties['idtyp'] -and $claims.idtyp -eq 'app') { 'ServicePrincipal' } else { 'User' }
     }
 }
 
