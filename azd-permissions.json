@@ -1,0 +1,106 @@
+{
+  "schemaVersion": "1.0",
+  "solutionId": "azd-global-secure-access",
+  "status": "implemented",
+  "coverage": "partial",
+  "reviewedOn": "2026-12-12",
+  "requirements": [
+    {
+      "resource": "https://management.azure.com",
+      "kind": "azure-rbac",
+      "permission": "Key Vault Certificates Officer",
+      "principal": "configured-azure-principal",
+      "phase": "deployment",
+      "feature": "azure-foundation",
+      "defaultEnabled": true,
+      "scope": "Provisioned Key Vault",
+      "rationale": "The template grants the configured principal certificate lifecycle access on the vault.",
+      "evidenceState": "code",
+      "evidence": [
+        {
+          "path": "infra/main.bicep",
+          "sha256": "01f3b4839f7cbb600f2fe6830c42e01640693af65a09fe6180e40ad5043b03b3"
+        },
+        {
+          "path": "infra/modules/key-vault.bicep",
+          "sha256": "29c427be7a0e704e188b183ab78623a215a02d1ef6f30cc364bedb46e74bbd0e",
+          "documentationUrl": "https://learn.microsoft.com/azure/role-based-access-control/built-in-roles/security"
+        }
+      ]
+    },
+    {
+      "resource": "https://management.azure.com",
+      "kind": "azure-rbac",
+      "permission": "Key Vault Crypto User",
+      "principal": "configured-azure-principal",
+      "phase": "deployment",
+      "feature": "azure-foundation",
+      "defaultEnabled": true,
+      "scope": "Provisioned Key Vault",
+      "rationale": "The template gives the configured principal cryptographic operations on vault keys for certificate and CRL signing.",
+      "evidenceState": "code",
+      "evidence": [
+        {
+          "path": "infra/main.bicep",
+          "sha256": "01f3b4839f7cbb600f2fe6830c42e01640693af65a09fe6180e40ad5043b03b3"
+        },
+        {
+          "path": "infra/modules/key-vault.bicep",
+          "sha256": "29c427be7a0e704e188b183ab78623a215a02d1ef6f30cc364bedb46e74bbd0e",
+          "documentationUrl": "https://learn.microsoft.com/azure/role-based-access-control/built-in-roles/security"
+        }
+      ]
+    },
+    {
+      "resource": "https://management.azure.com",
+      "kind": "azure-rbac",
+      "permission": "Storage Blob Data Owner",
+      "principal": "configured-azure-principal",
+      "phase": "deployment",
+      "feature": "azure-foundation",
+      "defaultEnabled": true,
+      "scope": "Provisioned CRL storage account",
+      "rationale": "The template grants the configured principal blob access for publishing and verifying signed certificate revocation lists (CRLs).",
+      "evidenceState": "code",
+      "evidence": [
+        {
+          "path": "infra/main.bicep",
+          "sha256": "01f3b4839f7cbb600f2fe6830c42e01640693af65a09fe6180e40ad5043b03b3"
+        },
+        {
+          "path": "infra/modules/crl-storage.bicep",
+          "sha256": "fb32926a922f74ca2c9ce4ebd1dfcda7aa7f0aea63a12ad18f444f4f9e945158",
+          "documentationUrl": "https://learn.microsoft.com/azure/role-based-access-control/built-in-roles/storage"
+        }
+      ]
+    },
+    {
+      "resource": "https://management.azure.com",
+      "kind": "azure-rbac",
+      "permission": "Storage Account Contributor",
+      "principal": "configured-azure-principal",
+      "phase": "deployment",
+      "feature": "azure-foundation",
+      "defaultEnabled": true,
+      "scope": "Provisioned CRL storage account",
+      "rationale": "The template grants the configured principal the storage account management role used to enable and inspect the static website endpoint.",
+      "evidenceState": "code",
+      "evidence": [
+        {
+          "path": "infra/main.bicep",
+          "sha256": "01f3b4839f7cbb600f2fe6830c42e01640693af65a09fe6180e40ad5043b03b3"
+        },
+        {
+          "path": "infra/modules/crl-storage.bicep",
+          "sha256": "fb32926a922f74ca2c9ce4ebd1dfcda7aa7f0aea63a12ad18f444f4f9e945158",
+          "documentationUrl": "https://learn.microsoft.com/azure/role-based-access-control/built-in-roles/storage"
+        }
+      ]
+    }
+  ],
+  "gaps": [
+    "The inventory covers the role assignments created by the Azure foundation template. It excludes the operator permissions needed to provision or remove Azure resources.",
+    "Microsoft Graph delegated permissions, Entra administrator roles, and operator consent depend on selected features and are documented separately.",
+    "Existing tenant grants and effective permissions require deployment-specific verification."
+  ]
+}

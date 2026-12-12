@@ -101,6 +101,10 @@ Typical delegated roles:
 - Azure `Contributor` plus `User Access Administrator`, or `Owner`, at the deployment scope
 - Security Admin when enabling Defender for Key Vault
 
+### Azure role assignments
+
+The [permission manifest](../azd-permissions.json) inventories the four Azure roles the foundation template assigns to the configured Azure principal. Both resource modules create these assignments even when TLS inspection is disabled. The roles are scoped to the provisioned Key Vault or CRL storage account.
+
 ### Microsoft Graph permissions
 
 | Surface | Delegated permission |
