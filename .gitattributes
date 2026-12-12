@@ -1,0 +1,3 @@
+/infra/main.bicep text eol=lf
+/infra/modules/crl-storage.bicep text eol=lf
+/infra/modules/key-vault.bicep text eol=lf
