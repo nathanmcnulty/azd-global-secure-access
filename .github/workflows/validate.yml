@@ -23,7 +23,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Install Azure Developer CLI
-        uses: Azure/setup-azd@0b7e3a35ab00f2eee7080c845eb39c3f0ebfa553 # v2.4.0
+        uses: Azure/setup-azd@413f112a14d9b57e38ed09d704c451124cd4ff08 # v2.4.1
         with:
           version: 1.30.0
 
@@ -51,7 +51,7 @@ jobs:
         shell: pwsh
         run: |
           Set-PSRepository PSGallery -InstallationPolicy Trusted
-          Install-Module Pester -RequiredVersion 5.7.1 -Scope CurrentUser -Force
+          Install-Module Pester -RequiredVersion 6.2.0 -Scope CurrentUser -Force
           Install-Module PSScriptAnalyzer -RequiredVersion 1.25.0 -Scope CurrentUser -Force
 
       - name: Load azd template
@@ -61,7 +61,20 @@ jobs:
           azd env get-values -e ci-validation > /dev/null
 
       - name: Build Bicep
-        run: az bicep build --file ./infra/main.bicep --stdout > /dev/null
+        env:
+          AZURE_BICEP_USE_BINARY_FROM_PATH: "false"
+          BICEP_VERSION: "0.42.1"
+        run: |
+          az bicep install --version "v$BICEP_VERSION"
+          installed=$(az bicep version)
+          case "$installed" in
+            "Bicep CLI version $BICEP_VERSION ("*) printf '%s\n' "$installed" ;;
+            *)
+              printf 'Expected Bicep %s, got: %s\n' "$BICEP_VERSION" "$installed" >&2
+              exit 1
+              ;;
+          esac
+          az bicep build --file ./infra/main.bicep --stdout > /dev/null
 
       - name: Analyze PowerShell
         shell: pwsh
@@ -95,7 +108,10 @@ jobs:
       - name: Run Pester
         shell: pwsh
         run: |
+          Import-Module Pester -RequiredVersion 6.2.0 -Force
           $result = Invoke-Pester ./tests -PassThru -Output Detailed
-          if ($result.FailedCount -gt 0) {
-            throw "$($result.FailedCount) Pester test(s) failed."
+          if ($result.Result -ne 'Passed' -or $result.PassedCount -eq 0 -or
+              $result.FailedCount -gt 0 -or $result.SkippedCount -gt 0 -or
+              $result.InconclusiveCount -gt 0 -or $result.NotRunCount -gt 0) {
+            throw 'Every registered Pester test must pass without skipped, inconclusive or unexecuted cases.'
           }
