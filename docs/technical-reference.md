@@ -80,12 +80,12 @@ The design separates:
 - [Bicep](https://learn.microsoft.com/azure/azure-resource-manager/bicep/install), available through Azure CLI
 - `Az.Accounts` for TLS/CRL operations
 - `Microsoft.Graph.Authentication` for Graph operations
-- Pester 5.7.1 and PSScriptAnalyzer 1.25.0 for the repository validation commands
+- Pester 6.2.0 and PSScriptAnalyzer 1.25.0 for the repository validation commands
 
 ```powershell
 Install-Module Az.Accounts -Scope CurrentUser
 Install-Module Microsoft.Graph.Authentication -Scope CurrentUser
-Install-Module Pester -RequiredVersion 5.7.1 -Scope CurrentUser
+Install-Module Pester -RequiredVersion 6.2.0 -Scope CurrentUser
 Install-Module PSScriptAnalyzer -RequiredVersion 1.25.0 -Scope CurrentUser
 ```
 
@@ -502,7 +502,13 @@ Get-ChildItem .\scripts -Recurse -Include *.ps1,*.psm1 | ForEach-Object {
 }
 if ($errors) { $errors; throw 'PowerShell syntax validation failed.' }
 
-Invoke-Pester .\tests -Output Detailed
+Import-Module Pester -RequiredVersion 6.2.0 -Force
+$result = Invoke-Pester ./tests -PassThru -Output Detailed
+if ($result.Result -ne 'Passed' -or $result.PassedCount -eq 0 -or
+    $result.FailedCount -gt 0 -or $result.SkippedCount -gt 0 -or
+    $result.InconclusiveCount -gt 0 -or $result.NotRunCount -gt 0) {
+  throw 'Every registered Pester test must pass without skipped, inconclusive or unexecuted cases.'
+}
 ```
 
 The repository also loads `azure.yaml` as an `azd` project and runs the Bicep, PSScriptAnalyzer, and Pester checks in GitHub Actions for every pull request and push to `main`. CI pins the tested `azd`, Pester, PSScriptAnalyzer, and `setup-azd` versions for reproducible validation.
