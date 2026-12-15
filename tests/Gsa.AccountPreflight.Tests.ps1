@@ -100,20 +100,13 @@ Describe 'GSA delegated Graph account and usability preflight' {
         Should -Invoke -ModuleName Gsa.Common Connect-MgGraph -Times 0 -Exactly
     }
 
-    It 'connects once when interactive authorization is explicit, then revalidates the actor and probes' {
-        Mock -ModuleName Gsa.Common Connect-MgGraph {}
-        $script:reads = 0
-        Mock -ModuleName Gsa.Common Get-MgContext {
-            $script:reads++
-            if ($script:reads -eq 1) { return $null }
-            New-Context -ContextScope CurrentUser
-        }
-        Connect-GsaGraph -Scopes $scopes -Environment Global -TenantId $tenant -ExpectedAccount $account -AllowInteractive:$true | Should -Not -BeNullOrEmpty
-        Should -Invoke -ModuleName Gsa.Common Connect-MgGraph -Times 1 -Exactly -ParameterFilter {
-            $TenantId -eq $tenant -and $Environment -eq 'Global' -and $ContextScope -eq 'CurrentUser' -and
-            @($Scopes).Count -eq 1 -and $Scopes[0] -eq 'NetworkAccess.Read.All' -and $NoWelcome
-        }
-        Should -Invoke -ModuleName Gsa.Common Invoke-MgGraphRequest -Times 1 -Exactly
+    It 'requires an existing delegated session even with interactive authorization' {
+        Mock -ModuleName Gsa.Common Get-MgContext { $null }
+        { Connect-GsaGraph -Scopes $scopes -TenantId $tenant -ExpectedAccount $account -AllowInteractive:$true } |
+            Should -Throw '*existing delegated Microsoft Graph session*'
+        Should -Invoke -ModuleName Gsa.Common Get-MgContext -Times 1 -Exactly
+        Should -Invoke -ModuleName Gsa.Common Connect-MgGraph -Times 0 -Exactly
+        Should -Invoke -ModuleName Gsa.Common Invoke-MgGraphRequest -Times 0 -Exactly
     }
 
     It 'fails after a probe error without retrying login' {
@@ -133,6 +126,13 @@ Describe 'GSA delegated Graph account and usability preflight' {
         @{ Field = 'ContextScope'; Value = 'Unknown' }
         @{ Field = 'ContextScope'; Value = '' }
         @{ Field = 'Account'; Value = '' }
+        @{ Field = 'Account'; Value = "oper$([char]0x00AD)ator@example.com" }
+        @{ Field = 'Account'; Value = @('operator@example.com') }
+        @{ Field = 'TenantId'; Value = @('11111111-1111-1111-1111-111111111111') }
+        @{ Field = 'Environment'; Value = @('Global') }
+        @{ Field = 'TokenCredentialType'; Value = "Interactive$([char]0x00AD)Browser" }
+        @{ Field = 'ContextScope'; Value = @('CurrentUser') }
+        @{ Field = 'Scopes'; Value = @(@{ name = 'NetworkAccess.Read.All' }) }
     ) {
         param($Field, $Value)
         $script:testContext = New-Context
@@ -152,25 +152,12 @@ Describe 'GSA delegated Graph account and usability preflight' {
         Should -Invoke -ModuleName Gsa.Common Invoke-MgGraphRequest -Times 0 -Exactly
     }
 
-    It 'rejects a post-login <Field> mismatch before the probe' -TestCases @(
-        @{ Field = 'Account'; Value = 'other@example.com' }
-        @{ Field = 'AuthType'; Value = 'AppOnly' }
-        @{ Field = 'TokenCredentialType'; Value = 'DeviceCode' }
-        @{ Field = 'ContextScope'; Value = 'Process' }
-        @{ Field = 'ContextScope'; Value = 'Unknown' }
-    ) {
-        param($Field, $Value)
-        $script:testContext = New-Context -ContextScope CurrentUser
-        $script:testContext.$Field = $Value
-        Mock -ModuleName Gsa.Common Connect-MgGraph {}
-        $script:reads = 0
-        Mock -ModuleName Gsa.Common Get-MgContext {
-            $script:reads++
-            if ($script:reads -eq 1) { return $null }
-            $script:testContext
-        }
-        { Connect-GsaGraph -Scopes $scopes -TenantId $tenant -ExpectedAccount $account -AllowInteractive:$true } | Should -Throw
-        Should -Invoke -ModuleName Gsa.Common Connect-MgGraph -Times 1 -Exactly
+    It 'denies scope expansion even with authorization to reuse the session interactively' {
+        $script:testContext = New-Context -Scopes @("NetworkAccess.Read$([char]0x00AD).All")
+        Mock -ModuleName Gsa.Common Get-MgContext { $script:testContext }
+        { Connect-GsaGraph -Scopes $scopes -TenantId $tenant -ExpectedAccount $account -AllowInteractive:$true } |
+            Should -Throw '*existing Microsoft Graph session lacks required scopes*'
+        Should -Invoke -ModuleName Gsa.Common Connect-MgGraph -Times 0 -Exactly
         Should -Invoke -ModuleName Gsa.Common Invoke-MgGraphRequest -Times 0 -Exactly
     }
 
@@ -198,7 +185,7 @@ Describe 'Maintained GSA delegated Graph entry points' {
     It '<Caller> stops at the delegated boundary for <Scenario>' -ForEach @(
         foreach ($caller in 'Get-GsaRemoteNetworkInventory', 'Test-GsaReadiness', 'Invoke-GsaForwardingRecovery',
             'Invoke-PostProvision', 'Invoke-PreDown', 'New-GsaRemoteNetworkPlan') {
-            foreach ($scenario in 'denied', 'wrongAccount', 'probeFailure') {
+            foreach ($scenario in 'denied', 'wrongAccount', 'probeFailure', 'missingContext', 'missingScope') {
                 @{ Caller = $caller; Scenario = $scenario }
             }
         }
@@ -215,6 +202,14 @@ Describe 'Maintained GSA delegated Graph entry points' {
             }
             'wrongAccount' {
                 $report.Failure | Should -BeExactly 'Microsoft Graph context validation failed.'
+                $report.Requests.Count | Should -Be 0
+            }
+            'missingContext' {
+                $report.Failure | Should -BeLike '*existing delegated Microsoft Graph session*'
+                $report.Requests.Count | Should -Be 0
+            }
+            'missingScope' {
+                $report.Failure | Should -BeLike '*existing Microsoft Graph session lacks required scopes*'
                 $report.Requests.Count | Should -Be 0
             }
             'probeFailure' {

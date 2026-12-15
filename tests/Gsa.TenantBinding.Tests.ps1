@@ -128,96 +128,12 @@ Describe 'Explicit Microsoft Graph tenant binding' {
         $context = [pscustomobject]@{ TenantId = $targetTenant; Environment = 'Global'; Account='operator@example.com'; AuthType='Delegated'; TokenCredentialType='InteractiveBrowser'; ContextScope='CurrentUser'; Scopes = @('Scope.One') }
         Mock -ModuleName Gsa.Common Get-MgContext { $context }
 
-        $result = Connect-GsaGraph -Scopes 'Scope.One' -Environment Global -TenantId $targetTenant -ExpectedAccount 'operator@example.com' -AllowInteractive:$true
+        $result = Connect-GsaGraph -Scopes 'Scope.One' -Environment Global -TenantId "{$targetTenant}" -ExpectedAccount 'operator@example.com' -AllowInteractive:$true
         [object]::ReferenceEquals($result, $context) | Should -BeTrue
         Should -Invoke -ModuleName Gsa.Common Connect-MgGraph -Times 0 -Exactly
     }
 
-    It 'passes the normalized target tenant when no cached context exists' {
-        $script:contextRead = 0
-        Mock -ModuleName Gsa.Common Get-MgContext {
-            $script:contextRead++
-            if ($script:contextRead -eq 1) { return $null }
-            [pscustomobject]@{ TenantId = $targetTenant; Environment = 'Global'; Account='operator@example.com'; AuthType='Delegated'; TokenCredentialType='InteractiveBrowser'; ContextScope='CurrentUser'; Scopes = @('Scope.One') }
-        }
-        Mock -ModuleName Gsa.Common Connect-MgGraph {}
 
-        $result = Connect-GsaGraph -Scopes 'Scope.One' -Environment Global -TenantId "{$targetTenant}" -ExpectedAccount 'operator@example.com' -AllowInteractive:$true
-        $result.TenantId | Should -BeExactly $targetTenant
-        Should -Invoke -ModuleName Gsa.Common Connect-MgGraph -Times 1 -Exactly -ParameterFilter {
-            $TenantId -ceq $targetTenant -and $Environment -ceq 'Global' -and
-            @($Scopes).Count -eq 1 -and $Scopes[0] -ceq 'Scope.One' -and $NoWelcome
-        }
-    }
-
-    It 'passes the exact target tenant when expanding scopes on a matching context' {
-        $script:contextRead = 0
-        Mock -ModuleName Gsa.Common Get-MgContext {
-            $script:contextRead++
-            if ($script:contextRead -eq 1) {
-                return [pscustomobject]@{ TenantId = $targetTenant; Environment = 'Global'; Account='operator@example.com'; AuthType='Delegated'; TokenCredentialType='InteractiveBrowser'; ContextScope='CurrentUser'; Scopes = @('Scope.One') }
-            }
-            [pscustomobject]@{ TenantId = $targetTenant; Environment = 'Global'; Account='operator@example.com'; AuthType='Delegated'; TokenCredentialType='InteractiveBrowser'; ContextScope='CurrentUser'; Scopes = @('Scope.One', 'Scope.Two') }
-        }
-        Mock -ModuleName Gsa.Common Connect-MgGraph {}
-
-        $result = Connect-GsaGraph -Scopes @('Scope.One', 'Scope.Two') -Environment Global -TenantId $targetTenant -ExpectedAccount 'operator@example.com' -AllowInteractive:$true
-        $result.Scopes | Should -Contain 'Scope.Two'
-        Should -Invoke -ModuleName Gsa.Common Connect-MgGraph -Times 1 -Exactly -ParameterFilter {
-            $TenantId -ceq $targetTenant -and $Environment -ceq 'Global'
-        }
-    }
-
-    It 'fails closed when post-login context is null' {
-        Mock -ModuleName Gsa.Common Get-MgContext { $null }
-        Mock -ModuleName Gsa.Common Connect-MgGraph {}
-
-        { Connect-GsaGraph -Scopes 'Scope.One' -Environment Global -TenantId $targetTenant -ExpectedAccount 'operator@example.com' -AllowInteractive:$true } |
-            Should -Throw -ExpectedMessage 'Microsoft Graph authentication did not return the required tenant and cloud.'
-        Should -Invoke -ModuleName Gsa.Common Connect-MgGraph -Times 1 -Exactly
-    }
-
-    It 'fails closed when post-login context has another tenant' {
-        $script:contextRead = 0
-        Mock -ModuleName Gsa.Common Get-MgContext {
-            $script:contextRead++
-            if ($script:contextRead -eq 1) { return $null }
-            [pscustomobject]@{ TenantId = $foreignTenant; Environment = 'Global'; Account='operator@example.com'; AuthType='Delegated'; TokenCredentialType='InteractiveBrowser'; ContextScope='CurrentUser'; Scopes = @('Scope.One') }
-        }
-        Mock -ModuleName Gsa.Common Connect-MgGraph {}
-
-        { Connect-GsaGraph -Scopes 'Scope.One' -Environment Global -TenantId $targetTenant -ExpectedAccount 'operator@example.com' -AllowInteractive:$true } |
-            Should -Throw -ExpectedMessage 'Microsoft Graph authentication did not return the required tenant and cloud.'
-        Should -Invoke -ModuleName Gsa.Common Invoke-MgGraphRequest -Times 0 -Exactly
-    }
-
-    It 'fails closed when post-login context has another cloud' {
-        $script:contextRead = 0
-        Mock -ModuleName Gsa.Common Get-MgContext {
-            $script:contextRead++
-            if ($script:contextRead -eq 1) { return $null }
-            [pscustomobject]@{ TenantId = $targetTenant; Environment = 'USGov'; Account='operator@example.com'; AuthType='Delegated'; TokenCredentialType='InteractiveBrowser'; ContextScope='CurrentUser'; Scopes = @('Scope.One') }
-        }
-        Mock -ModuleName Gsa.Common Connect-MgGraph {}
-
-        { Connect-GsaGraph -Scopes 'Scope.One' -Environment Global -TenantId $targetTenant -ExpectedAccount 'operator@example.com' -AllowInteractive:$true } |
-            Should -Throw -ExpectedMessage 'Microsoft Graph authentication did not return the required tenant and cloud.'
-        Should -Invoke -ModuleName Gsa.Common Invoke-MgGraphRequest -Times 0 -Exactly
-    }
-
-    It 'fails closed when post-login context still lacks consented scopes' {
-        $script:contextRead = 0
-        Mock -ModuleName Gsa.Common Get-MgContext {
-            $script:contextRead++
-            if ($script:contextRead -eq 1) { return $null }
-            [pscustomobject]@{ TenantId = $targetTenant; Environment = 'Global'; Account='operator@example.com'; AuthType='Delegated'; TokenCredentialType='InteractiveBrowser'; ContextScope='CurrentUser'; Scopes = @() }
-        }
-        Mock -ModuleName Gsa.Common Connect-MgGraph {}
-
-        { Connect-GsaGraph -Scopes 'Scope.One' -Environment Global -TenantId $targetTenant -ExpectedAccount 'operator@example.com' -AllowInteractive:$true } |
-            Should -Throw -ExpectedMessage 'Microsoft Graph consent is missing: Scope.One.'
-        Should -Invoke -ModuleName Gsa.Common Invoke-MgGraphRequest -Times 0 -Exactly
-    }
 }
 
 Describe 'Readiness entrypoint tenant target' {

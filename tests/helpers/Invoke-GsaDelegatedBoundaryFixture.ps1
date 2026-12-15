@@ -2,7 +2,7 @@
 param(
     [Parameter(Mandatory)][string]$Root,
     [Parameter(Mandatory)][string]$Caller,
-    [Parameter(Mandatory)][ValidateSet('denied', 'wrongAccount', 'probeFailure')][string]$Scenario
+    [Parameter(Mandatory)][ValidateSet('denied', 'wrongAccount', 'probeFailure', 'missingContext', 'missingScope')][string]$Scenario
 )
 
 Set-StrictMode -Version Latest
@@ -39,6 +39,7 @@ function global:Get-MgContext {
     param()
 
     $global:contextReads++
+    if ($global:gsaFixtureScenario -eq 'missingContext') { return }
     [pscustomobject]@{
         TenantId            = $env:AZURE_TENANT_ID
         Environment         = 'Global'
@@ -46,11 +47,11 @@ function global:Get-MgContext {
         TokenCredentialType = 'InteractiveBrowser'
         ContextScope        = 'CurrentUser'
         Account             = if ($global:gsaFixtureScenario -eq 'wrongAccount') { 'other@example.com' } else { 'operator@example.com' }
-        Scopes              = @(
+        Scopes              = if ($global:gsaFixtureScenario -eq 'missingScope') { ,@('Other.Scope') } else { @(
             'NetworkAccess.Read.All', 'NetworkAccess.ReadWrite.All', 'NetworkAccessPolicy.Read.All',
             'Policy.Read.All', 'LicenseAssignment.Read.All', 'User.Read', 'Directory.Read.All',
             'DeviceManagementConfiguration.Read.All'
-        )
+        ) }
     }
 }
 

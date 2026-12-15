@@ -120,45 +120,44 @@ Readiness uses `NetworkAccess.Read.All`, `NetworkAccessPolicy.Read.All`, and `Us
 
 The permissions above are delegated Microsoft Graph permissions for the interactive operator. Consent is separate from the GSA, Application, Intune, Security, and Azure roles that operate the target features. Route Microsoft Graph API consent to a **Global Administrator or Privileged Role Administrator**; do not assume that a feature administrator can consent simply because that role can call the corresponding endpoint. `AppRoleAssignment.ReadWrite.All` is a delegated Graph permission used for the pilot assignment path, not a runtime application permission, and the operator still needs the supported Entra role for the specific assignment. If the required Graph consent is missing, readiness or the selected feature gate stops before tenant mutation.
 
-Every Graph-enabled command supplies a valid nonzero target tenant before reading
-or changing Graph authentication state. Deployment, readiness and remote-network
-inventory use configured `AZURE_TENANT_ID`; manifest-bound recovery, cleanup
-inventory and remote-network execution use the committed manifest tenant.
-Post-provision also compares the configured subscription and tenant with
-`az account show` before Graph login or consent, then retains the combined
-Azure/Graph tenant check after connection. A
-cached context is reused only when its tenant and Graph cloud both match. A
-mismatch fails before login or consent. An absent matching context or missing
-scope permits normal broker/browser authentication only with explicit interaction
-authorization and the exact target tenant; its resulting context is checked
-again. Readiness reports a failed tenant
-consistency check and makes no Graph request when its configured tenant is absent
-or invalid. Every Graph caller also requires `GSA_GRAPH_EXPECTED_ACCOUNT` and
-checks the cached context for delegated `AuthType`, browser-backed
-`TokenCredentialType=InteractiveBrowser`, the expected `Account`, and
-`ContextScope` of `CurrentUser` or `Process`. `GSA_GRAPH_ALLOW_INTERACTIVE`
-defaults to false. Migrate existing Graph-enabled workflows by keeping the
-expected operator UPN configured and setting this flag to true only for runs
-where the operator authorizes broker or browser interaction. With the flag off,
-GSA blocks before the first SDK request, even when cached metadata matches.
-Microsoft Graph PowerShell can acquire or refresh credentials during any request
+Every Graph-enabled command supplies a valid nonzero target tenant before
+inspecting the Graph session. Deployment, readiness and remote-network inventory
+use configured `AZURE_TENANT_ID`. Manifest-bound recovery, cleanup inventory and
+remote-network execution use the committed manifest tenant. Post-provision also
+compares the configured subscription and tenant with `az account show` before
+checking the Graph session and retains the combined Azure/Graph tenant check
+after the probe. Readiness reports a failed tenant consistency check and makes
+no Graph request when its configured tenant is absent or invalid.
+
+Every Graph caller requires `GSA_GRAPH_EXPECTED_ACCOUNT` and an existing
+delegated session with a matching tenant, cloud, operator, and scopes.
+`TokenCredentialType` must be `InteractiveBrowser`, which includes the
+SDK's broker-backed sessions, and `ContextScope` must be `CurrentUser` or
+`Process`. Account, environment, scopes and allowed labels use ordinal
+case-insensitive comparisons. Malformed identity metadata or scope values
+stop validation.
+
+`GSA_GRAPH_ALLOW_INTERACTIVE` defaults to false. With the flag off, GSA
+blocks before the first SDK request, even when cached metadata matches.
+Microsoft Graph PowerShell can acquire or refresh credentials during requests
 and does not expose a silent-only mode for its delegated session. The opt-in
-covers the probe and subsequent SDK requests in the same run. For matching
-sessions the helper makes no explicit login call. For missing context or scopes,
-the opted-in helper uses the normal broker or browser login and validates the
-returned context again. After validation, the helper performs exactly one read-only `GET /beta/networkAccess/forwardingProfiles`
-probe, covered by the existing `NetworkAccess.Read.All` or
-`NetworkAccess.ReadWrite.All` scope. The helper requires the existing
-`GSA_ACCEPT_GRAPH_BETA_TERMS` acceptance before inspecting context or starting
-authentication, including direct invocation. A probe failure is sanitized and never
-triggers an automatic login retry. Process-scoped contexts remain supported for
-this local hook workflow because Microsoft Graph PowerShell supports that scope;
-unknown or missing context scope fails closed. Helper-initiated login explicitly
-requests `CurrentUser`, and a different returned scope is rejected. The helper
-makes one SDK invocation. SDK transport retries and timing are unchanged. A
-successful probe records one read through the delegated SDK session. Native
-identity, licensing, connector health, endpoint behavior, and write approval
-remain separate qualification gates.
+covers the probe and subsequent SDK requests with the existing session for the
+duration of the run. It does not authorize GSA to start a new sign-in or expand
+scopes. The SDK's connection path can retry a browser-launch failure with
+device code, including when the caller omits the device-code switch. GSA fails
+if no matching session exists or it lacks a required scope. Use only a session
+established by an approved broker or browser flow outside GSA.
+[Graph SDK sign-in behavior](https://github.com/microsoftgraph/msgraph-sdk-powershell/blob/v2.41.0/src/Authentication/Authentication.Core/Utilities/AuthenticationHelpers.cs#L329-L379)
+
+After validation, the helper invokes the read-only
+`GET /beta/networkAccess/forwardingProfiles` probe once. The existing
+`NetworkAccess.Read.All` or `NetworkAccess.ReadWrite.All` scope covers that
+probe. The helper requires `GSA_ACCEPT_GRAPH_BETA_TERMS` before inspecting the
+context, including when invoked directly. A probe failure is sanitized and
+terminal. SDK transport retries and timing are unchanged. A successful probe
+shows only that one read succeeded. Native operator identity, licensing,
+connector health, endpoint behavior and write approval require separate
+qualification.
 
 The pinned Reference graph-delegated-authentication 0.1.1 component at
 [d4d2fee7440b2dc700d2e7898cc0c932b9300314](https://github.com/nathanmcnulty/azd-reference/blob/d4d2fee7440b2dc700d2e7898cc0c932b9300314/components/powershell/graph-delegated-authentication/Azd.GraphAuthentication.psm1)
@@ -210,7 +209,7 @@ The pre-provision hook supplies safe defaults for:
 | `AZURE_CLOUD_NAME` | active Azure CLI cloud | Persisted by pre-provision after endpoint validation |
 | `GSA_GRAPH_ENVIRONMENT` | `Global` for `AzureCloud`; `China` for `AzureChinaCloud` | Microsoft Graph PowerShell environment; US Government requires explicit `USGov` or `USGovDoD` because the Azure cloud alone cannot distinguish L4 from L5 |
 | `GSA_GRAPH_EXPECTED_ACCOUNT` | empty | Required expected delegated operator UPN for every Graph-enabled caller; malformed or missing values fail closed before context inspection |
-| `GSA_GRAPH_ALLOW_INTERACTIVE` | `false` | Authorizes SDK broker or browser interaction for the whole Graph-enabled run, including cached-session requests |
+| `GSA_GRAPH_ALLOW_INTERACTIVE` | `false` | Authorizes SDK broker or browser interaction during requests made with the required existing delegated session |
 | `GSA_ORGANIZATION_NAME` | azd environment name | Certificate organization and naming input |
 | `AZURE_PRINCIPAL_ID` | current token `oid` | Principal receiving data-plane roles |
 | `AZURE_PRINCIPAL_TYPE` | inferred | `User`, `ServicePrincipal`, or `Group` |
