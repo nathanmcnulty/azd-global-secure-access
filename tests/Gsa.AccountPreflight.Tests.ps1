@@ -24,8 +24,11 @@ AfterAll {
 
 Describe 'GSA delegated Graph account and usability preflight' {
     BeforeEach {
-        Mock -ModuleName Gsa.Common Connect-MgGraph
-        Mock -ModuleName Gsa.Common Invoke-MgGraphRequest { [pscustomobject]@{ value=@() } }
+        Mock -ModuleName Gsa.Common Connect-MgGraph { throw 'Unexpected connection attempt' }
+        Mock -ModuleName Gsa.Common Invoke-MgGraphRequest { throw 'Unexpected Graph request' }
+        Mock -ModuleName Gsa.Common Invoke-MgGraphRequest {
+            [pscustomobject]@{ value = @(); '@odata.nextLink' = 'https://unexpected.invalid/' }
+        } -ParameterFilter { $Method -ceq 'GET' -and $Uri -ceq '/beta/networkAccess/forwardingProfiles' -and $OutputType -ceq 'PSObject' }
         Mock -ModuleName Gsa.Common Get-MgContext { New-Context }
     }
 
@@ -62,7 +65,15 @@ Describe 'GSA delegated Graph account and usability preflight' {
         param($Scope)
         $script:testContext = New-Context -ContextScope $Scope
         Mock -ModuleName Gsa.Common Get-MgContext { $script:testContext }
-        Connect-GsaGraph -Scopes $scopes -Environment Global -TenantId $tenant -ExpectedAccount $account | Should -Not -BeNullOrEmpty
+        { Connect-GsaGraph -Scopes $scopes -Environment Global -TenantId $tenant -ExpectedAccount $account } |
+            Should -Throw '*interactive authentication is not authorized*'
+        Should -Invoke -ModuleName Gsa.Common Connect-MgGraph -Times 0 -Exactly
+        Should -Invoke -ModuleName Gsa.Common Invoke-MgGraphRequest -Times 0 -Exactly
+
+        $result = @(Connect-GsaGraph -Scopes $scopes -Environment Global -TenantId $tenant -ExpectedAccount $account -AllowInteractive:$true)
+        $result.Count | Should -Be 1
+        [object]::ReferenceEquals($result[0], $script:testContext) | Should -BeTrue
+        Should -Invoke -ModuleName Gsa.Common Invoke-MgGraphRequest -Times 1 -Exactly
         Should -Invoke -ModuleName Gsa.Common Connect-MgGraph -Times 0 -Exactly
         Should -Invoke -ModuleName Gsa.Common Invoke-MgGraphRequest -Times 1 -Exactly -ParameterFilter { $Method -eq 'GET' -and $Uri -eq '/beta/networkAccess/forwardingProfiles' }
     }
@@ -90,6 +101,7 @@ Describe 'GSA delegated Graph account and usability preflight' {
     }
 
     It 'connects once when interactive authorization is explicit, then revalidates the actor and probes' {
+        Mock -ModuleName Gsa.Common Connect-MgGraph {}
         $script:reads = 0
         Mock -ModuleName Gsa.Common Get-MgContext {
             $script:reads++
@@ -105,7 +117,9 @@ Describe 'GSA delegated Graph account and usability preflight' {
     }
 
     It 'fails after a probe error without retrying login' {
-        Mock -ModuleName Gsa.Common Invoke-MgGraphRequest { throw [System.Exception]::new('provider detail CANARY') }
+        Mock -ModuleName Gsa.Common Invoke-MgGraphRequest { throw [System.Exception]::new('provider detail CANARY') } -ParameterFilter {
+            $Method -ceq 'GET' -and $Uri -ceq '/beta/networkAccess/forwardingProfiles'
+        }
         { Connect-GsaGraph -Scopes $scopes -Environment Global -TenantId $tenant -ExpectedAccount $account -AllowInteractive:$true } | Should -Throw '*read-only usability probe*'
         Should -Invoke -ModuleName Gsa.Common Connect-MgGraph -Times 0 -Exactly
         Should -Invoke -ModuleName Gsa.Common Invoke-MgGraphRequest -Times 1 -Exactly
@@ -148,6 +162,7 @@ Describe 'GSA delegated Graph account and usability preflight' {
         param($Field, $Value)
         $script:testContext = New-Context -ContextScope CurrentUser
         $script:testContext.$Field = $Value
+        Mock -ModuleName Gsa.Common Connect-MgGraph {}
         $script:reads = 0
         Mock -ModuleName Gsa.Common Get-MgContext {
             $script:reads++
@@ -165,5 +180,48 @@ Describe 'GSA delegated Graph account and usability preflight' {
         { Connect-GsaGraph -Scopes $scopes -TenantId $tenant -ExpectedAccount $account } | Should -Throw
         Should -Invoke -ModuleName Gsa.Common Connect-MgGraph -Times 0 -Exactly
         Should -Invoke -ModuleName Gsa.Common Invoke-MgGraphRequest -Times 0 -Exactly
+    }
+}
+
+Describe 'Maintained GSA delegated Graph entry points' {
+    BeforeAll {
+        Copy-Item (Join-Path $PSScriptRoot '../scripts') -Destination $TestDrive -Recurse
+        Copy-Item (Join-Path $PSScriptRoot 'fixtures') -Destination $TestDrive -Recurse
+        $state = New-Item -ItemType Directory -Path (Join-Path $TestDrive '.azure/fixture') -Force
+        $manifest = Get-Content (Join-Path $TestDrive 'fixtures/cleanup-manifest.json') -Raw | ConvertFrom-Json
+        $manifest.resources = @($manifest.resources | Where-Object key -EQ 'forwardingProfile:internet')
+        $manifest | ConvertTo-Json -Depth 20 | Set-Content (Join-Path $state.FullName 'gsa-state.json')
+        Set-Content -LiteralPath (Join-Path $TestDrive 'reviewed-plan.json') -Value '{"planId":"fixture"}'
+        $fixture = Join-Path $PSScriptRoot 'helpers/Invoke-GsaDelegatedBoundaryFixture.ps1'
+    }
+
+    It '<Caller> stops at the delegated boundary for <Scenario>' -ForEach @(
+        foreach ($caller in 'Get-GsaRemoteNetworkInventory', 'Test-GsaReadiness', 'Invoke-GsaForwardingRecovery',
+            'Invoke-PostProvision', 'Invoke-PreDown', 'New-GsaRemoteNetworkPlan') {
+            foreach ($scenario in 'denied', 'wrongAccount', 'probeFailure') {
+                @{ Caller = $caller; Scenario = $scenario }
+            }
+        }
+    ) {
+        $report = & (Join-Path $PSHOME 'pwsh') -NoProfile -NonInteractive -File $fixture -Root $TestDrive -Caller $Caller -Scenario $Scenario |
+            ConvertFrom-Json
+        $LASTEXITCODE | Should -Be 0
+        $report.ContextReads | Should -Be 1 -Because $report.Failure
+        $report.Connects | Should -Be 0
+        switch ($Scenario) {
+            'denied' {
+                $report.Failure | Should -BeLike '*interactive authentication is not authorized*'
+                $report.Requests.Count | Should -Be 0
+            }
+            'wrongAccount' {
+                $report.Failure | Should -BeExactly 'Microsoft Graph context validation failed.'
+                $report.Requests.Count | Should -Be 0
+            }
+            'probeFailure' {
+                $report.Failure | Should -BeExactly 'The Microsoft Graph delegated session failed the read-only usability probe.'
+                $report.Requests.Count | Should -Be 1
+                $report.Requests[0] | Should -BeExactly 'GET /beta/networkAccess/forwardingProfiles PSObject'
+            }
+        }
     }
 }

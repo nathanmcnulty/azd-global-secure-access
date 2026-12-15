@@ -128,7 +128,7 @@ Describe 'Explicit Microsoft Graph tenant binding' {
         $context = [pscustomobject]@{ TenantId = $targetTenant; Environment = 'Global'; Account='operator@example.com'; AuthType='Delegated'; TokenCredentialType='InteractiveBrowser'; ContextScope='CurrentUser'; Scopes = @('Scope.One') }
         Mock -ModuleName Gsa.Common Get-MgContext { $context }
 
-        $result = Connect-GsaGraph -Scopes 'Scope.One' -Environment Global -TenantId $targetTenant -ExpectedAccount 'operator@example.com'
+        $result = Connect-GsaGraph -Scopes 'Scope.One' -Environment Global -TenantId $targetTenant -ExpectedAccount 'operator@example.com' -AllowInteractive:$true
         [object]::ReferenceEquals($result, $context) | Should -BeTrue
         Should -Invoke -ModuleName Gsa.Common Connect-MgGraph -Times 0 -Exactly
     }

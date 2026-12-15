@@ -179,13 +179,15 @@ function Connect-GsaGraph {
         throw 'The current Microsoft Graph context does not match the required tenant and cloud.'
     }
 
+    # A matching SDK context can still prompt when a request acquires or refreshes a token.
+    if (-not $AllowInteractive) {
+        throw 'Microsoft Graph requests are blocked when interactive authentication is not authorized. GSA_GRAPH_ALLOW_INTERACTIVE=true permits broker or browser authentication during the probe and subsequent requests, even with a matching cached session.'
+    }
+
     $missing = @(
         if ($state) { $Scopes | Where-Object { $_ -notin $state.Scopes } } else { $Scopes }
     )
     if (-not $state -or $missing.Count -gt 0) {
-        if (-not $AllowInteractive) {
-            throw 'A usable Microsoft Graph context is required when interactive authentication is not authorized.'
-        }
         try {
             Connect-MgGraph -TenantId $normalizedTenantId -Scopes $Scopes -Environment $Environment -ContextScope CurrentUser -NoWelcome -ErrorAction Stop | Out-Null
         } catch {

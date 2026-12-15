@@ -137,9 +137,16 @@ or invalid. Every Graph caller also requires `GSA_GRAPH_EXPECTED_ACCOUNT` and
 checks the cached context for delegated `AuthType`, browser-backed
 `TokenCredentialType=InteractiveBrowser`, the expected `Account`, and
 `ContextScope` of `CurrentUser` or `Process`. `GSA_GRAPH_ALLOW_INTERACTIVE`
-defaults to false; only true explicitly permits the normal broker/browser login
-when no usable context or required scopes exist. After context validation the
-helper performs exactly one read-only `GET /beta/networkAccess/forwardingProfiles`
+defaults to false. Migrate existing Graph-enabled workflows by keeping the
+expected operator UPN configured and setting this flag to true only for runs
+where the operator authorizes broker or browser interaction. With the flag off,
+GSA blocks before the first SDK request, even when cached metadata matches.
+Microsoft Graph PowerShell can acquire or refresh credentials during any request
+and does not expose a silent-only mode for its delegated session. The opt-in
+covers the probe and subsequent SDK requests in the same run. For matching
+sessions the helper makes no explicit login call. For missing context or scopes,
+the opted-in helper uses the normal broker or browser login and validates the
+returned context again. After validation, the helper performs exactly one read-only `GET /beta/networkAccess/forwardingProfiles`
 probe, covered by the existing `NetworkAccess.Read.All` or
 `NetworkAccess.ReadWrite.All` scope. The helper requires the existing
 `GSA_ACCEPT_GRAPH_BETA_TERMS` acceptance before inspecting context or starting
@@ -148,9 +155,17 @@ triggers an automatic login retry. Process-scoped contexts remain supported for
 this local hook workflow because Microsoft Graph PowerShell supports that scope;
 unknown or missing context scope fails closed. Helper-initiated login explicitly
 requests `CurrentUser`, and a different returned scope is rejected. The helper
-makes one SDK invocation; SDK transport retries and timing are unchanged. This validates the usability of
-the existing delegated SDK session, not full authentication, service readiness,
-endpoint behavior, or operator authorization.
+makes one SDK invocation. SDK transport retries and timing are unchanged. A
+successful probe records one read through the delegated SDK session. Native
+identity, licensing, connector health, endpoint behavior, and write approval
+remain separate qualification gates.
+
+The pinned Reference graph-delegated-authentication 0.1.1 component at
+[d4d2fee7440b2dc700d2e7898cc0c932b9300314](https://github.com/nathanmcnulty/azd-reference/blob/d4d2fee7440b2dc700d2e7898cc0c932b9300314/components/powershell/graph-delegated-authentication/Azd.GraphAuthentication.psm1)
+probes a matching context through the SDK before checking its interaction flag
+and can fall back to login after an authentication-class probe failure. GSA
+requires opt-in before dispatch, uses a fixed probe, treats probe failure as
+terminal, and keeps its existing Azure CLI binding.
 
 ### Connector prerequisite
 
@@ -195,7 +210,7 @@ The pre-provision hook supplies safe defaults for:
 | `AZURE_CLOUD_NAME` | active Azure CLI cloud | Persisted by pre-provision after endpoint validation |
 | `GSA_GRAPH_ENVIRONMENT` | `Global` for `AzureCloud`; `China` for `AzureChinaCloud` | Microsoft Graph PowerShell environment; US Government requires explicit `USGov` or `USGovDoD` because the Azure cloud alone cannot distinguish L4 from L5 |
 | `GSA_GRAPH_EXPECTED_ACCOUNT` | empty | Required expected delegated operator UPN for every Graph-enabled caller; malformed or missing values fail closed before context inspection |
-| `GSA_GRAPH_ALLOW_INTERACTIVE` | `false` | Allows the normal Microsoft Graph broker/browser login when no usable cached context exists; no alternate authentication flow is used |
+| `GSA_GRAPH_ALLOW_INTERACTIVE` | `false` | Authorizes SDK broker or browser interaction for the whole Graph-enabled run, including cached-session requests |
 | `GSA_ORGANIZATION_NAME` | azd environment name | Certificate organization and naming input |
 | `AZURE_PRINCIPAL_ID` | current token `oid` | Principal receiving data-plane roles |
 | `AZURE_PRINCIPAL_TYPE` | inferred | `User`, `ServicePrincipal`, or `Group` |
