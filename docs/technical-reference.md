@@ -101,6 +101,10 @@ Typical delegated roles:
 - Azure `Contributor` plus `User Access Administrator`, or `Owner`, at the deployment scope
 - Security Admin when enabling Defender for Key Vault
 
+### Azure role assignments
+
+The [permission manifest](../azd-permissions.json) inventories the four Azure roles the foundation template assigns to the configured Azure principal. Both resource modules create these assignments even when TLS inspection is disabled. The roles are scoped to the provisioned Key Vault or CRL storage account.
+
 ### Microsoft Graph permissions
 
 | Surface | Delegated permission |
@@ -517,7 +521,13 @@ Get-ChildItem .\scripts -Recurse -Include *.ps1,*.psm1 | ForEach-Object {
 }
 if ($errors) { $errors; throw 'PowerShell syntax validation failed.' }
 
-Invoke-Pester .\tests -Output Detailed
+Import-Module Pester -RequiredVersion 6.2.0 -Force
+$result = Invoke-Pester ./tests -PassThru -Output Detailed
+if ($result.Result -ne 'Passed' -or $result.TotalCount -eq 0 -or $result.PassedCount -eq 0 -or
+    $result.FailedCount -gt 0 -or $result.SkippedCount -gt 0 -or
+    $result.InconclusiveCount -gt 0 -or $result.NotRunCount -gt 0) {
+  throw 'Every registered Pester test must pass without skipped, inconclusive or unexecuted cases.'
+}
 ```
 
 The repository also loads `azure.yaml` as an `azd` project and runs the Bicep, PSScriptAnalyzer, and Pester checks in GitHub Actions for every pull request and push to `main`. CI pins the tested `azd`, Pester, PSScriptAnalyzer, and `setup-azd` versions for reproducible validation.
