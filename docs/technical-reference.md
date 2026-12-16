@@ -504,7 +504,7 @@ if ($errors) { $errors; throw 'PowerShell syntax validation failed.' }
 
 Import-Module Pester -RequiredVersion 6.2.0 -Force
 $result = Invoke-Pester ./tests -PassThru -Output Detailed
-if ($result.Result -ne 'Passed' -or $result.PassedCount -eq 0 -or
+if ($result.Result -ne 'Passed' -or $result.TotalCount -eq 0 -or $result.PassedCount -eq 0 -or
     $result.FailedCount -gt 0 -or $result.SkippedCount -gt 0 -or
     $result.InconclusiveCount -gt 0 -or $result.NotRunCount -gt 0) {
   throw 'Every registered Pester test must pass without skipped, inconclusive or unexecuted cases.'
