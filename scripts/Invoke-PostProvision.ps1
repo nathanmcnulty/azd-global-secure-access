@@ -27,7 +27,8 @@ foreach ($entry in $profileEnvironmentMap.GetEnumerator()) {
 $enableOnboarding = Get-GsaBoolean $env:GSA_ENABLE_TENANT_ONBOARDING
 $enableQuickAccess = Get-GsaBoolean $env:GSA_ENABLE_QUICK_ACCESS
 $enablePrivateAccess = Get-GsaBoolean $env:GSA_ENABLE_PRIVATE_ACCESS_APP
-$enableTls = Get-GsaBoolean $env:GSA_ENABLE_TLS_INSPECTION
+$tlsSource = Get-GsaTlsCertificateSource
+$enableTls = $tlsSource -eq 'CustomerManaged'
 $enableBaseline = Get-GsaBoolean $env:GSA_ENABLE_INTERNET_BASELINE
 $graphNeeded = $enableOnboarding -or $profileStates.Count -gt 0 -or $enableQuickAccess -or $enablePrivateAccess -or $enableTls -or $enableBaseline
 $results = [ordered]@{}
@@ -57,7 +58,8 @@ $desiredState = [ordered]@{
         pilotGroupId  = Get-GsaEnvironmentValue -Name 'GSA_PILOT_GROUP_ID'
     }
     tlsInspection = [ordered]@{
-        enabled             = $enableTls
+        enabled             = $tlsSource -ne 'Off'
+        certificateSource   = $tlsSource
         rootCertificateName = Get-GsaEnvironmentValue -Name 'GSA_ROOT_CERTIFICATE_NAME' -Default 'gsa-tls-root-ca'
         rootCommonName      = Get-GsaEnvironmentValue -Name 'GSA_ROOT_CERTIFICATE_CN' -Default 'Global Secure Access TLS Root CA'
         tlsCommonName       = Get-GsaEnvironmentValue -Name 'GSA_TLS_CERTIFICATE_CN' -Default 'Global Secure Access Inspection CA'
@@ -155,8 +157,13 @@ if ($previousManifest) {
     if (-not $enablePrivateAccess -and $previousDesiredState.privateAccess.enabled) {
         $desiredState.privateAccess = $previousDesiredState.privateAccess
     }
-    if (-not $enableTls -and $previousDesiredState.tlsInspection.enabled) {
-        $desiredState.tlsInspection = $previousDesiredState.tlsInspection
+    $previousTls = $previousDesiredState.tlsInspection
+    $previousCustomerTls = $previousTls.enabled -and (
+        -not $previousTls.PSObject.Properties['certificateSource'] -or
+        $previousTls.certificateSource -eq 'CustomerManaged'
+    )
+    if (-not $enableTls -and $previousCustomerTls) {
+        $desiredState.tlsInspection = $previousTls
     }
     if (-not $enableBaseline -and $previousDesiredState.internetBaseline.enabled) {
         $desiredState.internetBaseline = $previousDesiredState.internetBaseline
@@ -421,7 +428,7 @@ if (-not $WhatIfPreference) {
         }
     }
 
-    $mergedResources = Merge-GsaStateResourceSet -CurrentResources $resources.ToArray() -PreviousManifest $previousManifest
+    $mergedResources = @(Merge-GsaStateResourceSet -CurrentResources $resources.ToArray() -PreviousManifest $previousManifest)
     $manifest = ConvertTo-GsaStateManifest -Environment $environmentIdentity -DesiredState $desiredState `
         -Resources $mergedResources -OperationId $transaction.operationId
     Complete-GsaStateTransaction -Transaction $transaction -Manifest $manifest -ManifestPath $manifestPath -PendingPath $pendingPath

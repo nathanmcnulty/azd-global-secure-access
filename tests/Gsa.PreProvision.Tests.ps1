@@ -44,7 +44,6 @@ Describe 'Default foundation preprovision gates' {
         @{ feature = 'GSA_ENABLE_TENANT_ONBOARDING' }
         @{ feature = 'GSA_ENABLE_QUICK_ACCESS' }
         @{ feature = 'GSA_ENABLE_PRIVATE_ACCESS_APP' }
-        @{ feature = 'GSA_ENABLE_TLS_INSPECTION' }
         @{ feature = 'GSA_ENABLE_INTERNET_BASELINE' }
     ) {
         param($feature)
@@ -62,5 +61,41 @@ Describe 'Default foundation preprovision gates' {
     It 'rejects an invalid forwarding state before treating it as a feature request' {
         $result = Invoke-PreProvisionFixture -Arguments @('-ProfileState', 'not-a-state')
         $result.failure | Should -BeExactly 'GSA_M365_PROFILE_STATE must be Enabled, Disabled, or Unchanged.'
+    }
+}
+
+Describe 'TLS certificate source' {
+    It 'keeps TLS off by default and clears a previous customer foundation selection' {
+        $result = Invoke-PreProvisionFixture -Arguments @('-ExistingVault', '-PreviousFoundationSelection')
+        $result.failure | Should -BeNullOrEmpty
+        $result.customerFoundation | Should -BeExactly 'false'
+    }
+
+    It 'defaults a new TLS opt-in to the manual managed certificate path' {
+        $result = Invoke-PreProvisionFixture -Arguments @('-FeatureName', 'GSA_ENABLE_TLS_INSPECTION')
+        $result.failure | Should -BeNullOrEmpty
+        $result.customerFoundation | Should -BeNullOrEmpty
+    }
+
+    It 'requires an explicit choice for a legacy TLS environment' {
+        $result = Invoke-PreProvisionFixture -Arguments @('-FeatureName', 'GSA_ENABLE_TLS_INSPECTION', '-ExistingVault')
+        $result.failure | Should -BeLike '*An existing TLS foundation was detected*'
+    }
+
+    It 'rejects an unknown certificate source' {
+        $result = Invoke-PreProvisionFixture -Arguments @('-FeatureName', 'GSA_ENABLE_TLS_INSPECTION', '-TlsCertificateSource', 'Unknown')
+        $result.failure | Should -BeLike '*must be MicrosoftManaged or CustomerManaged*'
+    }
+
+    It 'requires beta acceptance before selecting the customer foundation' {
+        $result = Invoke-PreProvisionFixture -Arguments @('-FeatureName', 'GSA_ENABLE_TLS_INSPECTION', '-TlsCertificateSource', 'CustomerManaged')
+        $result.failure | Should -BeLike '*Set GSA_ACCEPT_GRAPH_BETA_TERMS=true*'
+        $result.customerFoundation | Should -BeNullOrEmpty
+    }
+
+    It 'provisions the customer foundation with explicit configuration and beta acceptance' {
+        $result = Invoke-PreProvisionFixture -Arguments @('-FeatureName', 'GSA_ENABLE_TLS_INSPECTION', '-TlsCertificateSource', 'CustomerManaged', '-ExistingVault', '-AcceptBeta')
+        $result.failure | Should -BeNullOrEmpty
+        $result.customerFoundation | Should -BeExactly 'true'
     }
 }

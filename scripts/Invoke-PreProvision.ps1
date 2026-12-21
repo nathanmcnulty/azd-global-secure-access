@@ -78,6 +78,12 @@ if ([string]::IsNullOrWhiteSpace($env:AZURE_PRINCIPAL_ID)) {
     Initialize-AzdEnvironmentValue -Name 'AZURE_PRINCIPAL_TYPE' -Value $principal.Type
 }
 
+$tlsSource = Get-GsaTlsCertificateSource
+$customerTls = $tlsSource -eq 'CustomerManaged'
+if ($tlsSource -eq 'MicrosoftManaged') {
+    Write-Information 'Microsoft-managed TLS inspection is configured in the Entra admin center. Confirm preview eligibility and pilot root trust before enabling inspection.' -InformationAction Continue
+}
+
 $profileChanges = @(
     foreach ($name in 'GSA_M365_PROFILE_STATE', 'GSA_PRIVATE_PROFILE_STATE', 'GSA_INTERNET_PROFILE_STATE') {
         $value = [Environment]::GetEnvironmentVariable($name)
@@ -93,7 +99,7 @@ $previewFeatures = @(
     ($profileChanges.Count -gt 0)
     Get-GsaBoolean $env:GSA_ENABLE_QUICK_ACCESS
     Get-GsaBoolean $env:GSA_ENABLE_PRIVATE_ACCESS_APP
-    Get-GsaBoolean $env:GSA_ENABLE_TLS_INSPECTION
+    $customerTls
     Get-GsaBoolean $env:GSA_ENABLE_INTERNET_BASELINE
 )
 if ($previewFeatures -contains $true) {
@@ -110,7 +116,7 @@ if ($previewFeatures -contains $true) {
     if ((Get-GsaBoolean $env:GSA_ENABLE_QUICK_ACCESS) -or (Get-GsaBoolean $env:GSA_ENABLE_PRIVATE_ACCESS_APP)) {
         Assert-GsaCloudCapability -Capability $capability -Surface GraphMutation
     }
-    if (Get-GsaBoolean $env:GSA_ENABLE_TLS_INSPECTION) {
+    if ($customerTls) {
         Assert-GsaCloudCapability -Capability $capability -Surface Tls
         Assert-GsaCloudCapability -Capability $capability -Surface AzureDataPlane
     }
@@ -120,7 +126,7 @@ if ($previewFeatures -contains $true) {
 }
 
 $privateEndpoint = Get-GsaBoolean $env:GSA_ENABLE_PRIVATE_ENDPOINT
-if ($privateEndpoint) {
+if ($customerTls -and $privateEndpoint) {
     Get-GsaEnvironmentValue -Name 'GSA_PRIVATE_ENDPOINT_SUBNET_ID' -Required | Out-Null
     Get-GsaEnvironmentValue -Name 'GSA_PRIVATE_DNS_ZONE_ID' -Required | Out-Null
     if (-not (Get-GsaBoolean $env:GSA_ACKNOWLEDGE_PRIVATE_ENDPOINT_RUNNER_ACCESS)) {
@@ -128,7 +134,7 @@ if ($privateEndpoint) {
     }
 }
 
-if (Get-GsaBoolean $env:GSA_ENABLE_DIAGNOSTICS) {
+if ($customerTls -and (Get-GsaBoolean $env:GSA_ENABLE_DIAGNOSTICS)) {
     Get-GsaEnvironmentValue -Name 'GSA_LOG_ANALYTICS_WORKSPACE_ID' -Required | Out-Null
 }
 
@@ -145,6 +151,15 @@ if (
 ) {
     if (-not (Get-GsaBoolean $env:GSA_ACKNOWLEDGE_LAB_MODE)) {
         throw 'Broad or tenant-wide preview operations require GSA_ACKNOWLEDGE_LAB_MODE=true.'
+    }
+}
+
+$provisionCustomerTls = ([string]$customerTls).ToLowerInvariant()
+if ($customerTls -or $env:GSA_DEPLOY_CUSTOMER_TLS_FOUNDATION) {
+    if ($env:GSA_DEPLOY_CUSTOMER_TLS_FOUNDATION -cne $provisionCustomerTls) {
+        & azd env set GSA_DEPLOY_CUSTOMER_TLS_FOUNDATION $provisionCustomerTls | Out-Null
+        if ($LASTEXITCODE -ne 0) { throw 'Failed to set the customer-managed TLS foundation deployment choice.' }
+        $env:GSA_DEPLOY_CUSTOMER_TLS_FOUNDATION = $provisionCustomerTls
     }
 }
 
