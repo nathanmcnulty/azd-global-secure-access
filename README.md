@@ -36,7 +36,9 @@ Run the shortest supported path:
 azd init -t nathanmcnulty/azd-global-secure-access && azd up
 ```
 
-By default, this provisions the Azure foundation without changing GSA forwarding, applications, Intune profiles, certificates, or Conditional Access. Before enabling Graph-enabled commands, set `GSA_GRAPH_EXPECTED_ACCOUNT` to the exact delegated operator UPN; `GSA_GRAPH_ALLOW_INTERACTIVE` defaults to `false` and must be explicitly enabled for a Graph-enabled run because the SDK can start broker or browser authentication on any request, including when reusing a cached session. Graph-enabled commands require an existing approved delegated session with the matching account, tenant, cloud, context scope, and permission set. They perform one read-only forwarding-profile probe. They stop if the session is missing or under-scoped, because starting Microsoft Graph PowerShell sign-in can trigger the SDK's device-code fallback. See the [Graph session configuration](docs/technical-reference.md#configuration) details.
+By default, this provisions an Azure resource group without changing GSA forwarding, applications, Intune profiles, certificates, or Conditional Access.
+
+Before running a Graph-enabled command, set `GSA_GRAPH_EXPECTED_ACCOUNT` to the exact delegated operator UPN. The SDK can start broker or browser authentication during a request, even with a cached session. Set `GSA_GRAPH_ALLOW_INTERACTIVE=true` only when you approve that interaction. The command requires an existing approved session with matching account, tenant, cloud, context scope, and permissions, and makes one read-only forwarding-profile probe. It stops if the session is missing or underscoped. See the [Graph session configuration](docs/technical-reference.md#configuration).
 
 Before provisioning, the template shows the selected environment and safety gates. For an additional Azure-only preview, run `azd provision --preview` from the initialized project.
 
@@ -45,7 +47,8 @@ Before provisioning, the template shows the selected environment and safety gate
 ```mermaid
 flowchart LR
   Admin[Administrator] --> AZD[azd guided deployment]
-  AZD --> Azure[Key Vault and CRL storage]
+  AZD --> Azure[Azure resource group]
+  Azure --> CustomerTLS[Key Vault and CRL storage for customer-managed TLS]
   AZD --> Plan[Readiness and ownership evidence]
   Plan --> Gates{Explicit feature gates}
   Gates --> GSA[GSA forwarding and private apps]
@@ -71,11 +74,11 @@ The Azure layer is Bicep. Tenant and data-plane configuration uses idempotent Po
 
 | Capability | Default | Additional gate or prerequisite |
 | --- | --- | --- |
-| Azure Key Vault and CRL storage | Enabled | Azure deployment and role-assignment authority |
+| Azure Key Vault and CRL storage | Disabled | Explicit customer-managed TLS and Azure role-assignment authority |
 | GSA readiness and drift report | Read-only | Existing Microsoft Graph consent is reused; consent may be required on the first run |
 | Forwarding profile changes | Disabled | Beta acceptance and explicit state per profile |
 | Quick Access or Private Access | Disabled | Active existing connector group and reviewed segments |
-| TLS inspection automation | Disabled | Beta acceptance, Azure PowerShell context, pilot trust plan |
+| TLS inspection | Disabled | Microsoft-managed certificate preview by default when selected. Follow the [pilot trust and certificate lifecycle guide](docs/technical-reference.md#tls-certificate-source). |
 | Intune trusted roots | Disabled | Intune role/consent and reviewed pilot assignment |
 | Internet filtering baseline | Disabled and unassigned | Explicit lab acknowledgement and later administrator review |
 | Remote-network creation | Plan only | Commercial cloud, exact plan acknowledgement, in-memory shared secret |
@@ -86,8 +89,8 @@ Use the [configuration reference](docs/technical-reference.md#configuration) for
 
 After `azd up`:
 
-1. Confirm Key Vault is Premium, RBAC-enabled, purge-protected, and reachable from the signing host.
-2. Confirm Storage Shared Key and anonymous blob access are disabled.
+1. For customer-managed TLS, confirm the Premium Key Vault uses Azure RBAC and purge protection and is reachable from the signing host. Verify that Storage Shared Key and anonymous blob access are disabled.
+2. For Microsoft-managed TLS, verify the public root is trusted on each pilot client before enabling inspection.
 3. Run the [read-only readiness report](docs/technical-reference.md#read-only-readiness-report).
 4. Verify every enabled forwarding profile, connector group, segment, certificate, and pilot assignment against the reviewed configuration.
 5. Test from a pilot device before enabling broader assignment or policy enforcement.

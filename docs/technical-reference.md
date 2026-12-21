@@ -17,6 +17,8 @@ The design separates:
 
 ### Azure infrastructure
 
+The default is the Azure resource group. The following resources are conditional on choosing customer-managed TLS inspection.
+
 - Premium Azure Key Vault
   - Azure RBAC authorization
   - 90-day soft delete
@@ -103,7 +105,7 @@ Typical delegated roles:
 
 ### Azure role assignments
 
-The [permission manifest](../azd-permissions.json) inventories the four Azure roles the foundation template assigns to the configured Azure principal. Both resource modules create these assignments even when TLS inspection is disabled. The roles are scoped to the provisioned Key Vault or CRL storage account.
+The [permission manifest](../azd-permissions.json) inventories the four Azure roles the foundation template assigns to the configured Azure principal. The resource modules create these assignments only when the customer-managed TLS foundation is deployed. The roles are scoped to the provisioned Key Vault or CRL storage account.
 
 ### Microsoft Graph permissions
 
@@ -332,7 +334,8 @@ Do not configure overlapping IP/CIDR destinations on multiple Private Access app
 
 | Variable | Default | Description |
 |---|---|---|
-| `GSA_ENABLE_TLS_INSPECTION` | `false` | Run root CA, CRL, GSA certificate, and Intune workflow |
+| `GSA_ENABLE_TLS_INSPECTION` | `false` | Opt in to the configured TLS inspection certificate path |
+| `GSA_TLS_CERTIFICATE_SOURCE` | `MicrosoftManaged` | Select the manual managed preview, or explicitly choose `CustomerManaged` for the Key Vault and CRL workflow |
 | `GSA_ROOT_CERTIFICATE_NAME` | `gsa-tls-root-ca` | Key Vault certificate name |
 | `GSA_ROOT_CERTIFICATE_CN` | `Global Secure Access TLS Root CA` | Root subject CN |
 | `GSA_TLS_CERTIFICATE_CN` | `Global Secure Access Inspection CA` | GSA subordinate subject CN |
@@ -364,6 +367,18 @@ Certificate enablement is manual by default because the Graph resource documents
 5. Test a narrowly scoped TLS inspection security profile.
 
 The optional `GSA_ALLOW_UNDOCUMENTED_CERTIFICATE_ENABLE=true` path is for tenant-tested labs only.
+
+
+#### TLS certificate source
+
+TLS inspection stays off until you set `GSA_ENABLE_TLS_INSPECTION=true`. New TLS environments default to the [Microsoft-managed certificate preview](https://learn.microsoft.com/entra/global-secure-access/how-to-transport-layer-security-settings-managed-certificate). Confirm the tenant meets Microsoft's Internet Access trial and GSA prerequisites and that a Global Secure Access Administrator can see **Microsoft-managed** under **Create certificate**. If the option is unavailable, keep TLS disabled until the tenant is eligible, or explicitly select `CustomerManaged` if your organization approves its own CA. The managed path uses the Entra admin center and does not deploy Key Vault or CRL storage.
+
+Create the managed certificate in a disabled state. Download the public root and distribute it with your MDM. Verify the expected root and fingerprint in the trusted root store of each pilot client before enabling the certificate or assigning any inspection policy. To rotate, distribute and verify the replacement root while the old one is still trusted, then activate the replacement and validate pilot traffic. If the change fails, remove the new pilot policy assignment or disable the replacement and restore the previously approved certificate and assignment. Retire the old root only after the pilot is healthy.
+
+For customer-managed TLS, set `GSA_TLS_CERTIFICATE_SOURCE=CustomerManaged` and review the existing beta, Azure data-plane, CRL, and Intune gates. Use the [customer-managed TLS lifecycle](#certificate-rotation) to publish the CRL and distribute the public root. Keep the replacement disabled and unassigned until pilot trust is confirmed. Keep the prior root, CRL and policy assignment available throughout rotation. Roll back by removing the replacement assignment, disabling the replacement certificate, and restoring the approved certificate and pilot assignment before retiring the replacement.
+
+For an existing TLS environment, explicitly select `CustomerManaged` to continue the existing workflow. Turning off template TLS automation or choosing the managed preview does not change the active tenant certificate or assignments. Incremental Azure deployment leaves existing vault and CRL resources in place. Preserve the existing environment and ownership manifest, and review them before a separately approved migration or cleanup.
+
 
 ### Internet Access baseline
 

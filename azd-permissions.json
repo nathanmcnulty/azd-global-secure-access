@@ -11,15 +11,15 @@
       "permission": "Key Vault Certificates Officer",
       "principal": "configured-azure-principal",
       "phase": "deployment",
-      "feature": "azure-foundation",
-      "defaultEnabled": true,
+      "feature": "customer-managed-tls",
+      "defaultEnabled": false,
       "scope": "Provisioned Key Vault",
       "rationale": "The template grants the configured principal certificate lifecycle access on the vault.",
       "evidenceState": "code",
       "evidence": [
         {
           "path": "infra/main.bicep",
-          "sha256": "01f3b4839f7cbb600f2fe6830c42e01640693af65a09fe6180e40ad5043b03b3"
+          "sha256": "d73e20b83edcffef4a113cc0d7975d2d3722ef95db9765506413b83ff706bf2a"
         },
         {
           "path": "infra/modules/key-vault.bicep",
@@ -34,15 +34,15 @@
       "permission": "Key Vault Crypto User",
       "principal": "configured-azure-principal",
       "phase": "deployment",
-      "feature": "azure-foundation",
-      "defaultEnabled": true,
+      "feature": "customer-managed-tls",
+      "defaultEnabled": false,
       "scope": "Provisioned Key Vault",
       "rationale": "The template gives the configured principal cryptographic operations on vault keys for certificate and CRL signing.",
       "evidenceState": "code",
       "evidence": [
         {
           "path": "infra/main.bicep",
-          "sha256": "01f3b4839f7cbb600f2fe6830c42e01640693af65a09fe6180e40ad5043b03b3"
+          "sha256": "d73e20b83edcffef4a113cc0d7975d2d3722ef95db9765506413b83ff706bf2a"
         },
         {
           "path": "infra/modules/key-vault.bicep",
@@ -57,15 +57,15 @@
       "permission": "Storage Blob Data Owner",
       "principal": "configured-azure-principal",
       "phase": "deployment",
-      "feature": "azure-foundation",
-      "defaultEnabled": true,
+      "feature": "customer-managed-tls",
+      "defaultEnabled": false,
       "scope": "Provisioned CRL storage account",
       "rationale": "The template grants the configured principal blob access for publishing and verifying signed certificate revocation lists (CRLs).",
       "evidenceState": "code",
       "evidence": [
         {
           "path": "infra/main.bicep",
-          "sha256": "01f3b4839f7cbb600f2fe6830c42e01640693af65a09fe6180e40ad5043b03b3"
+          "sha256": "d73e20b83edcffef4a113cc0d7975d2d3722ef95db9765506413b83ff706bf2a"
         },
         {
           "path": "infra/modules/crl-storage.bicep",
@@ -80,15 +80,15 @@
       "permission": "Storage Account Contributor",
       "principal": "configured-azure-principal",
       "phase": "deployment",
-      "feature": "azure-foundation",
-      "defaultEnabled": true,
+      "feature": "customer-managed-tls",
+      "defaultEnabled": false,
       "scope": "Provisioned CRL storage account",
       "rationale": "The template grants the configured principal the storage account management role used to enable and inspect the static website endpoint.",
       "evidenceState": "code",
       "evidence": [
         {
           "path": "infra/main.bicep",
-          "sha256": "01f3b4839f7cbb600f2fe6830c42e01640693af65a09fe6180e40ad5043b03b3"
+          "sha256": "d73e20b83edcffef4a113cc0d7975d2d3722ef95db9765506413b83ff706bf2a"
         },
         {
           "path": "infra/modules/crl-storage.bicep",

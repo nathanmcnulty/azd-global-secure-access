@@ -256,7 +256,7 @@ function ConvertTo-GsaStateManifest {
     param(
         [Parameter(Mandatory)][object]$Environment,
         [Parameter(Mandatory)][object]$DesiredState,
-        [Parameter(Mandatory)][object[]]$Resources,
+        [Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Resources,
         [Parameter(Mandatory)][string]$OperationId,
         [DateTimeOffset]$CompletedAt = [DateTimeOffset]::UtcNow
     )
@@ -288,7 +288,7 @@ function ConvertTo-GsaStateManifest {
 function Merge-GsaStateResourceSet {
     [CmdletBinding()]
     param(
-        [Parameter(Mandatory)][object[]]$CurrentResources,
+        [Parameter(Mandatory)][AllowEmptyCollection()][object[]]$CurrentResources,
         [AllowNull()][object]$PreviousManifest
     )
 

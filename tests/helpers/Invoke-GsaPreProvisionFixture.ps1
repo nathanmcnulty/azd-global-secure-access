@@ -7,7 +7,10 @@ param(
     [switch]$EmptyProfiles,
     [switch]$LowercaseProfiles,
     [switch]$AcceptBeta,
-    [switch]$ResolveUserPrincipal
+    [switch]$ResolveUserPrincipal,
+    [string]$TlsCertificateSource,
+    [switch]$ExistingVault,
+    [switch]$PreviousFoundationSelection
 )
 
 Set-StrictMode -Version Latest
@@ -41,6 +44,9 @@ if (-not $EmptyProfiles -and -not $LowercaseProfiles) {
     [Environment]::SetEnvironmentVariable($ProfileName, $ProfileState)
 }
 if ($FeatureName) { [Environment]::SetEnvironmentVariable($FeatureName, 'true') }
+if ($TlsCertificateSource) { $env:GSA_TLS_CERTIFICATE_SOURCE = $TlsCertificateSource }
+if ($ExistingVault) { $env:GSA_KEY_VAULT_ID = '/subscriptions/fixture/resourceGroups/rg-fixture/providers/Microsoft.KeyVault/vaults/fixture' }
+if ($PreviousFoundationSelection) { $env:GSA_DEPLOY_CUSTOMER_TLS_FOUNDATION = 'true' }
 if ($AcceptBeta) { $env:GSA_ACCEPT_GRAPH_BETA_TERMS = 'true' }
 
 $global:gsaPreProvisionFixtureCloudReads = 0
@@ -66,10 +72,15 @@ function azd {
         $global:LASTEXITCODE = 0
         return
     }
+    if ($Arguments.Count -eq 4 -and $Arguments[0] -ceq 'env' -and $Arguments[1] -ceq 'set' -and
+        $Arguments[2] -ceq 'GSA_DEPLOY_CUSTOMER_TLS_FOUNDATION' -and $Arguments[3] -cin 'true', 'false') {
+        $global:LASTEXITCODE = 0
+        return
+    }
     throw 'Unexpected environment mutation in preprovision fixture.'
 }
 
 $failure = $null
 try { & (Join-Path $Root 'scripts/Invoke-PreProvision.ps1') *>&1 | Out-Null }
 catch { $failure = $_.Exception.Message }
-[pscustomobject]@{ failure = $failure; cloudReads = $global:gsaPreProvisionFixtureCloudReads; principalId = $env:AZURE_PRINCIPAL_ID; principalType = $env:AZURE_PRINCIPAL_TYPE } | ConvertTo-Json -Compress
+[pscustomobject]@{ failure = $failure; cloudReads = $global:gsaPreProvisionFixtureCloudReads; principalId = $env:AZURE_PRINCIPAL_ID; principalType = $env:AZURE_PRINCIPAL_TYPE; customerFoundation = $env:GSA_DEPLOY_CUSTOMER_TLS_FOUNDATION } | ConvertTo-Json -Compress

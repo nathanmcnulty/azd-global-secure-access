@@ -17,6 +17,9 @@
     "principalType": {
       "value": "${AZURE_PRINCIPAL_TYPE=User}"
     },
+    "deployCustomerTlsFoundation": {
+      "value": "${GSA_DEPLOY_CUSTOMER_TLS_FOUNDATION=false}"
+    },
     "enableDiagnostics": {
       "value": "${GSA_ENABLE_DIAGNOSTICS=false}"
     },

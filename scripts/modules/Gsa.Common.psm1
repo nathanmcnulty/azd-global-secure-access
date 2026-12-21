@@ -618,7 +618,24 @@ function Get-GsaSegmentKey {
     return "$($destination.Type.ToLowerInvariant())|$($destination.Host)|$($Protocol.ToLowerInvariant())|$($normalizedPorts -join ',')"
 }
 
+function Get-GsaTlsCertificateSource {
+    [CmdletBinding()]
+    param()
+
+    if (-not (Get-GsaBoolean $env:GSA_ENABLE_TLS_INSPECTION)) { return 'Off' }
+    $source = Get-GsaEnvironmentValue -Name 'GSA_TLS_CERTIFICATE_SOURCE'
+    if (-not $source -and $env:GSA_KEY_VAULT_ID) {
+        throw 'An existing TLS foundation was detected. Select CustomerManaged explicitly to continue using it, or disable template TLS automation to retain the existing configuration.'
+    }
+    if (-not $source) { return 'MicrosoftManaged' }
+    if ($source -notin 'MicrosoftManaged', 'CustomerManaged') {
+        throw 'GSA_TLS_CERTIFICATE_SOURCE must be MicrosoftManaged or CustomerManaged.'
+    }
+    return $source
+}
+
 Export-ModuleMember -Function @(
+    'Get-GsaTlsCertificateSource'
     'Assert-GsaAzureTenantBinding',
     'Assert-GsaTenantBinding',
     'Assert-GsaPreviewGate',

@@ -24,6 +24,9 @@ param principalType string = 'User'
 @description('Optional resource tags.')
 param tags object = {}
 
+@description('Provision the Key Vault and CRL storage for explicit customer-managed TLS inspection.')
+param deployCustomerTlsFoundation bool = false
+
 @description('Enable Key Vault diagnostic settings. Requires logAnalyticsWorkspaceResourceId.')
 param enableDiagnostics bool = false
 
@@ -60,7 +63,7 @@ resource resourceGroup 'Microsoft.Resources/resourceGroups@2025-04-01' = {
   tags: baseTags
 }
 
-module keyVault 'modules/key-vault.bicep' = {
+module keyVault 'modules/key-vault.bicep' = if (deployCustomerTlsFoundation) {
   name: 'key-vault'
   scope: resourceGroup
   params: {
@@ -73,7 +76,7 @@ module keyVault 'modules/key-vault.bicep' = {
   }
 }
 
-module crlStorage 'modules/crl-storage.bicep' = {
+module crlStorage 'modules/crl-storage.bicep' = if (deployCustomerTlsFoundation) {
   name: 'crl-storage'
   scope: resourceGroup
   params: {
@@ -85,7 +88,7 @@ module crlStorage 'modules/crl-storage.bicep' = {
   }
 }
 
-module diagnostics 'modules/diagnostics.bicep' = if (enableDiagnostics) {
+module diagnostics 'modules/diagnostics.bicep' = if (deployCustomerTlsFoundation && enableDiagnostics) {
   name: 'diagnostics'
   scope: resourceGroup
   params: {
@@ -97,7 +100,7 @@ module diagnostics 'modules/diagnostics.bicep' = if (enableDiagnostics) {
   ]
 }
 
-module privateEndpoint 'modules/key-vault-private-endpoint.bicep' = if (enablePrivateEndpoint) {
+module privateEndpoint 'modules/key-vault-private-endpoint.bicep' = if (deployCustomerTlsFoundation && enablePrivateEndpoint) {
   name: 'key-vault-private-endpoint'
   scope: resourceGroup
   params: {
@@ -112,7 +115,7 @@ module privateEndpoint 'modules/key-vault-private-endpoint.bicep' = if (enablePr
   ]
 }
 
-module defender 'modules/defender-for-key-vault.bicep' = if (enableDefenderForKeyVault) {
+module defender 'modules/defender-for-key-vault.bicep' = if (deployCustomerTlsFoundation && enableDefenderForKeyVault) {
   name: 'defender-for-key-vault'
   scope: subscription()
 }
@@ -120,10 +123,10 @@ module defender 'modules/defender-for-key-vault.bicep' = if (enableDefenderForKe
 output AZURE_RESOURCE_GROUP string = resourceGroup.name
 output AZURE_LOCATION string = location
 output AZURE_PRINCIPAL_ID string = principalId
-output GSA_KEY_VAULT_NAME string = keyVault.outputs.name
-output GSA_KEY_VAULT_ID string = keyVault.outputs.id
-output GSA_KEY_VAULT_URI string = keyVault.outputs.uri
-output GSA_CRL_STORAGE_ACCOUNT_NAME string = crlStorage.outputs.name
-output GSA_CRL_STORAGE_ACCOUNT_ID string = crlStorage.outputs.id
-output GSA_CRL_WEB_ENDPOINT string = crlStorage.outputs.webEndpoint
-output GSA_PRIVATE_ENDPOINT_ENABLED bool = enablePrivateEndpoint
+output GSA_KEY_VAULT_NAME string = deployCustomerTlsFoundation ? keyVault!.outputs.name : ''
+output GSA_KEY_VAULT_ID string = deployCustomerTlsFoundation ? keyVault!.outputs.id : ''
+output GSA_KEY_VAULT_URI string = deployCustomerTlsFoundation ? keyVault!.outputs.uri : ''
+output GSA_CRL_STORAGE_ACCOUNT_NAME string = deployCustomerTlsFoundation ? crlStorage!.outputs.name : ''
+output GSA_CRL_STORAGE_ACCOUNT_ID string = deployCustomerTlsFoundation ? crlStorage!.outputs.id : ''
+output GSA_CRL_WEB_ENDPOINT string = deployCustomerTlsFoundation ? crlStorage!.outputs.webEndpoint : ''
+output GSA_PRIVATE_ENDPOINT_ENABLED bool = deployCustomerTlsFoundation && enablePrivateEndpoint

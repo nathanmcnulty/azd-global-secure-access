@@ -1,7 +1,7 @@
 #Requires -Version 7.6
 param(
     [Parameter(Mandatory)][string]$Root,
-    [ValidateSet('PostProvision', 'PostProvisionState', 'ModuleGraph')][string]$Mode
+    [ValidateSet('PostProvision', 'PostProvisionState', 'ManagedTlsState', 'ManagedTlsUpgrade', 'ModuleGraph')][string]$Mode
 )
 $ErrorActionPreference = 'Stop'
 foreach ($variable in @(Get-ChildItem Env:GSA_*)) {
@@ -23,7 +23,17 @@ function azd { throw 'Unexpected azd call in local module-loading fixture.' }
 function Connect-MgGraph { throw 'Unexpected Graph authentication in local module-loading fixture.' }
 try {
     Push-Location $tempRoot
-    if ($Mode -eq 'PostProvisionState') {
+    if ($Mode -eq 'ManagedTlsState') {
+        Copy-Item (Join-Path $Root 'scripts') (Join-Path $tempRoot 'scripts') -Recurse
+        $env:GSA_ENABLE_TLS_INSPECTION = 'true'
+        & (Join-Path $tempRoot 'scripts/Invoke-PostProvision.ps1')
+        $env:GSA_ENABLE_TLS_INSPECTION = 'false'
+        & (Join-Path $tempRoot 'scripts/Invoke-PostProvision.ps1') | Out-Null
+        $updated = Get-Content -Raw (Join-Path $tempRoot '.azure/fixture/gsa-state.json') | ConvertFrom-Json
+        if ($updated.desiredState.configuration.tlsInspection.enabled) {
+            throw 'TLS stayed selected after disabling an unapplied managed TLS choice.'
+        }
+    } elseif ($Mode -in 'PostProvisionState', 'ManagedTlsUpgrade') {
         Copy-Item (Join-Path $Root 'scripts') (Join-Path $tempRoot 'scripts') -Recurse
         $env:GSA_KEY_VAULT_ID = '/subscriptions/22222222-2222-2222-2222-222222222222/resourceGroups/rg-fixture/providers/Microsoft.KeyVault/vaults/fixture'
         $env:GSA_KEY_VAULT_NAME = 'fixture'
@@ -35,6 +45,17 @@ try {
         $manifest = Get-Content -Raw (Join-Path $tempRoot '.azure/fixture/gsa-state.json') | ConvertFrom-Json
         if (@($manifest.resources).Count -ne 2 -or @($manifest.resources | Where-Object kind -like 'Microsoft.Graph/*').Count -or (Test-Path (Join-Path $tempRoot '.azure/fixture/gsa-state.pending.json'))) {
             throw 'Safe foundation state did not commit exactly two Azure resources.'
+        }
+        if ($Mode -eq 'ManagedTlsUpgrade') {
+            $env:GSA_ENABLE_TLS_INSPECTION = 'true'
+            $env:GSA_TLS_CERTIFICATE_SOURCE = 'MicrosoftManaged'
+            $env:GSA_KEY_VAULT_ID = $null
+            $env:GSA_CRL_STORAGE_ACCOUNT_ID = $null
+            & (Join-Path $tempRoot 'scripts/Invoke-PostProvision.ps1') | Out-Null
+            $updated = Get-Content -Raw (Join-Path $tempRoot '.azure/fixture/gsa-state.json') | ConvertFrom-Json
+            if (Compare-Object @($manifest.resources.id | Sort-Object) @($updated.resources.id | Sort-Object)) {
+                throw 'The upgrade changed recorded Azure resource IDs.'
+            }
         }
         'Foundation state committed without cloud calls.'
     } elseif ($Mode -eq 'PostProvision') {
