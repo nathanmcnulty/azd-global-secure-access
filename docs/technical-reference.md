@@ -149,11 +149,22 @@ Microsoft Graph PowerShell can acquire or refresh credentials during requests
 and does not expose a silent-only mode for its delegated session. The opt-in
 covers the probe and subsequent SDK requests with the existing session for the
 duration of the run. It does not authorize GSA to start a new sign-in or expand
-scopes. The SDK's connection path can retry a browser-launch failure with
-device code, including when the caller omits the device-code switch. GSA fails
-if no matching session exists or it lacks a required scope. Use only a session
-established by an approved broker or browser flow outside GSA.
-[Graph SDK sign-in behavior](https://github.com/microsoftgraph/msgraph-sdk-powershell/blob/v2.41.0/src/Authentication/Authentication.Core/Utilities/AuthenticationHelpers.cs#L329-L379)
+scopes. In Graph PowerShell 2.42.0, certain browser-launch failures cause
+the SDK to retry with device code. The public connection parameters offer no
+way to disable that fallback. GSA requires a session established through an
+approved broker or browser flow outside the command. A missing or underscoped
+session stops the run before the probe.
+[Graph SDK sign-in behavior](https://github.com/microsoftgraph/msgraph-sdk-powershell/blob/v2.42.0/src/Authentication/Authentication.Core/Utilities/AuthenticationHelpers.cs#L318-L334)
+· [Connection parameters](https://learn.microsoft.com/en-us/powershell/module/microsoft.graph.authentication/connect-mggraph)
+
+Microsoft's browser credential for Graph SDK applications is a separate
+client design. It needs an approved client registration, a registered
+redirect URI and consent for that client. Passing its bearer to Graph
+PowerShell creates a caller-provided-token context, which the delegated
+session check rejects. GSA's interaction setting applies only to an existing
+broker or browser Graph PowerShell session.
+[Microsoft Graph authentication providers](https://learn.microsoft.com/en-us/graph/sdks/choose-authentication-providers#interactive-provider)
+· [Graph PowerShell token parameter](https://github.com/microsoftgraph/msgraph-sdk-powershell/blob/v2.42.0/src/Authentication/Authentication/Cmdlets/ConnectMgGraph.cs#L225-L232)
 
 After validation, the helper invokes the read-only
 `GET /beta/networkAccess/forwardingProfiles` probe once. The existing
