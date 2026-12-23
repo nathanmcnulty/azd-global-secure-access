@@ -24,6 +24,7 @@ if (-not (Get-Module -ListAvailable Microsoft.Graph.Authentication)) {
 Assert-GsaPreviewGate -Feature 'Global Secure Access readiness validation' -Enabled $true
 
 $checks = [System.Collections.Generic.List[object]]::new()
+$connectorGroupWithoutActiveEvidence = $false
 function Add-GsaCheck {
     param([Parameter(Mandatory)][object]$Check)
     $checks.Add($Check)
@@ -215,7 +216,9 @@ if (-not $capability.GraphCoreRead) {
     if ($connectorGroupId) {
         $group = Invoke-MgGraphRequest -Method GET -Uri "/beta/onPremisesPublishingProfiles/applicationProxy/connectorGroups/$connectorGroupId" -OutputType PSObject
         $connectors = @(Get-GsaGraphCollection -Uri "/beta/onPremisesPublishingProfiles/applicationProxy/connectorGroups/$connectorGroupId/members")
-        Add-GsaCheck (Test-GsaConnectorReadiness -Connectors $connectors -GroupName $group.name)
+        $connectorCheck = Test-GsaConnectorReadiness -Connectors $connectors -GroupName $group.name
+        $connectorGroupWithoutActiveEvidence = $connectorCheck.actual.activeCount -eq 0
+        Add-GsaCheck $connectorCheck
     } else {
         Add-GsaCheck (ConvertTo-GsaReadinessCheck -Name 'Private Access connector group' -Status 'Info' -Classification 'missing' `
             -Detail 'GSA_CONNECTOR_GROUP_ID is not configured.' -Expected 'Configured only when Private Access is requested' -Actual $null)
@@ -396,7 +399,7 @@ $summary = [pscustomobject][ordered]@{
         azureCloud       = $azureCloud
         graphEnvironment = $graphEnvironment
     }
-    ready         = $failedChecks.Count -eq 0
+    ready         = $failedChecks.Count -eq 0 -and -not $connectorGroupWithoutActiveEvidence
     manifest      = [ordered]@{
         path           = $manifestPath
         present        = $null -ne $manifest

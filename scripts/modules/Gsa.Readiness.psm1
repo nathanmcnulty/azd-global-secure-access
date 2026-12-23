@@ -113,28 +113,60 @@ function Test-GsaConnectorReadiness {
         [AllowNull()][string]$GroupName
     )
 
-    $statuses = @($Connectors | ForEach-Object { [string]$_.status })
-    $active = @($Connectors | Where-Object status -eq 'active')
-    $unknown = @($Connectors | Where-Object { $_.status -notin 'active', 'inactive' })
+    $statuses = [System.Collections.Generic.List[string]]::new()
+    $unknown = [System.Collections.Generic.List[string]]::new()
+    $activeCount = 0
+    $invalidStatusCount = 0
+    foreach ($connector in $Connectors) {
+        $statusFields = @(
+            if ($connector -is [System.Collections.IDictionary]) {
+                $connector.GetEnumerator() | Where-Object {
+                    $_.Key -is [string] -and [string]::Equals($_.Key, 'status', [StringComparison]::OrdinalIgnoreCase)
+                }
+            } elseif ($null -ne $connector -and $connector.PSObject.BaseObject.GetType() -eq [System.Management.Automation.PSCustomObject]) {
+                $connector.PSObject.Properties | Where-Object {
+                    [string]::Equals($_.Name, 'status', [StringComparison]::OrdinalIgnoreCase)
+                }
+            }
+        )
+        if ($statusFields.Count -ne 1 -or $statusFields[0].Value -isnot [string] -or
+            [string]::IsNullOrWhiteSpace($statusFields[0].Value)) {
+            $invalidStatusCount++
+            continue
+        }
+        $status = $statusFields[0].Value
+        $statuses.Add($status)
+        if ([string]::Equals($status, 'active', [StringComparison]::OrdinalIgnoreCase)) {
+            $activeCount++
+        } elseif (-not [string]::Equals($status, 'inactive', [StringComparison]::OrdinalIgnoreCase)) {
+            $unknown.Add($status)
+        }
+    }
     $actual = [ordered]@{
-        groupName       = $GroupName
-        connectorCount  = $Connectors.Count
-        activeCount     = $active.Count
-        statusValues    = $statuses
-        unknownStatuses = @($unknown | ForEach-Object { $_.status })
+        groupName          = $GroupName
+        connectorCount     = $Connectors.Count
+        activeCount        = $activeCount
+        statusValues       = $statuses.ToArray()
+        unknownStatuses    = $unknown.ToArray()
+        invalidStatusCount = $invalidStatusCount
+    }
+    if ($invalidStatusCount -gt 0) {
+        return ConvertTo-GsaReadinessCheck -Name 'Private Access connector group' -Status 'Fail' -Classification 'unknownTransitional' `
+            -Detail 'Connector status is missing, malformed, or ambiguous. Readiness could not be verified.' `
+            -Expected 'At least one active connector' -Actual $actual
     }
     if ($unknown.Count -gt 0) {
         return ConvertTo-GsaReadinessCheck -Name 'Private Access connector group' -Status 'Warning' -Classification 'unknownTransitional' `
             -Detail 'Connector status includes values that are not currently recognized; exact values were preserved.' `
             -Expected 'At least one active connector' -Actual $actual
     }
-    if ($active.Count -eq 0) {
+    if ($activeCount -eq 0) {
         return ConvertTo-GsaReadinessCheck -Name 'Private Access connector group' -Status 'Fail' -Classification 'missing' `
             -Detail 'The configured connector group has no active connectors.' `
             -Expected 'At least one active connector' -Actual $actual
     }
     return ConvertTo-GsaReadinessCheck -Name 'Private Access connector group' -Status 'Pass' -Classification 'reused' `
-        -Detail "Connector group '$GroupName' has $($active.Count) active connector(s)." `
+        -Detail "Connector group '$GroupName' has $activeCount active connector(s)." `
         -Expected 'At least one active connector' -Actual $actual
 }
 

@@ -1,7 +1,8 @@
 #Requires -Version 7.6
 param(
     [Parameter(Mandatory)][string]$Root,
-    [Parameter(Mandatory)][string]$ScratchPath
+    [Parameter(Mandatory)][string]$ScratchPath,
+    [string]$ConnectorScenario = "empty"
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -44,6 +45,36 @@ function Get-GsaGraphCollection {
         '/beta/networkAccess/tls/externalCertificateAuthorityCertificates'
     )) { throw 'FORBIDDEN_COLLECTION' }
     $global:gsaEmptyReadinessCollections.Add($Uri)
+    if ($ConnectorScenario -cne 'empty' -and $Uri -ceq '/beta/networkAccess/forwardingProfiles') {
+        foreach ($trafficType in 'm365', 'private', 'internet') {
+            [pscustomobject]@{ trafficForwardingType = $trafficType; state = 'enabled'; id = "fixture-$trafficType" }
+        }
+        return
+    }
+    if ($Uri.EndsWith('/members', [StringComparison]::Ordinal)) {
+        switch ($ConnectorScenario) {
+            'active' { return [pscustomobject]@{ status = 'active' } }
+            'inactive' { return [pscustomobject]@{ status = 'inactive' } }
+            'unknown' { return [pscustomobject]@{ status = 'drainingFutureValue' } }
+            'active-with-transition' {
+                return @([pscustomobject]@{ status = 'active' }, [pscustomobject]@{ status = 'drainingFutureValue' })
+            }
+            'single-element-array' { return [pscustomobject]@{ status = @('active') } }
+            'contradictory-array' { return [pscustomobject]@{ status = @('active', 'inactive') } }
+            'object' { return [pscustomobject]@{ status = [pscustomobject]@{ label = 'active' } } }
+            'number' { return [pscustomobject]@{ status = 1 } }
+            'missing' { return [pscustomobject]@{ id = 'fixture-connector' } }
+            'null' { return [pscustomobject]@{ status = $null } }
+            'empty-status' { return [pscustomobject]@{ status = '' } }
+            'ambiguous' {
+                $member = [Collections.Generic.Dictionary[string, object]]::new([StringComparer]::Ordinal)
+                $member.Add('status', 'active')
+                $member.Add('Status', 'inactive')
+                return $member
+            }
+            'ignorable-character' { return [pscustomobject]@{ status = "ac$([char]0x00ad)tive" } }
+        }
+    }
     return @()
 }
 function Invoke-MgGraphRequest {
@@ -59,9 +90,10 @@ function Connect-MgGraph { throw 'FORBIDDEN_AUTHENTICATION' }
 function Connect-AzAccount { throw 'FORBIDDEN_AUTHENTICATION' }
 function Publish-GsaCrl { throw 'FORBIDDEN_PUBLICATION' }
 function Write-GsaAtomicJson { throw 'FORBIDDEN_WRITE' }
-$env:GSA_ENABLE_TLS_INSPECTION = 'true'
+$env:GSA_ENABLE_TLS_INSPECTION = if ($ConnectorScenario -ceq 'empty') { 'true' } else { 'false' }
 $env:GSA_ENABLE_INTERNET_BASELINE = 'false'
+$global:LASTEXITCODE = 0
 & (Join-Path $Root 'scripts/Test-GsaReadiness.ps1') -JsonOnly
 $entryExit = $LASTEXITCODE
-if ($global:gsaEmptyReadinessCollections.Count -ne 7) { throw 'INCOMPLETE_FIXTURE' }
+if ($global:gsaEmptyReadinessCollections.Count -ne $(if ($ConnectorScenario -ceq 'empty') { 7 } else { 6 })) { throw 'INCOMPLETE_FIXTURE' }
 exit $entryExit
