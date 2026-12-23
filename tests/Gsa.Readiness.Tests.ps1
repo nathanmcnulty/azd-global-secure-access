@@ -54,6 +54,38 @@ Describe 'GSA readiness response contracts' {
         @($report.checks | Where-Object name -eq 'Deployment logs').Count | Should -Be 1
     }
 
+    It 'reports <scenario> from the actual readiness caller' -ForEach @(
+        @{ scenario = 'active'; status = 'Pass'; active = 1; ready = $true }
+        @{ scenario = 'inactive'; status = 'Fail'; active = 0; ready = $false }
+        @{ scenario = 'unknown'; status = 'Warning'; active = 0; ready = $false }
+        @{ scenario = 'active-with-transition'; status = 'Warning'; active = 1; ready = $true }
+        @{ scenario = 'single-element-array'; status = 'Fail'; active = 0; ready = $false }
+        @{ scenario = 'contradictory-array'; status = 'Fail'; active = 0; ready = $false }
+        @{ scenario = 'object'; status = 'Fail'; active = 0; ready = $false }
+        @{ scenario = 'number'; status = 'Fail'; active = 0; ready = $false }
+        @{ scenario = 'missing'; status = 'Fail'; active = 0; ready = $false }
+        @{ scenario = 'null'; status = 'Fail'; active = 0; ready = $false }
+        @{ scenario = 'empty-status'; status = 'Fail'; active = 0; ready = $false }
+        @{ scenario = 'ambiguous'; status = 'Fail'; active = 0; ready = $false }
+        @{ scenario = 'ignorable-character'; status = 'Warning'; active = 0; ready = $false }
+    ) {
+        $root = Split-Path $PSScriptRoot -Parent
+        $fixture = Join-Path $PSScriptRoot 'helpers/Invoke-GsaEmptyReadinessFixture.ps1'
+        $output = & (Get-Process -Id $PID).Path -NoProfile -File $fixture -Root $root -ScratchPath $TestDrive -ConnectorScenario $scenario 2>&1
+        $exit = $LASTEXITCODE
+        $report = ($output | Out-String) | ConvertFrom-Json -Depth 30
+        $connector = @($report.checks | Where-Object name -eq 'Private Access connector group')
+        $connector.Count | Should -Be 1
+        $connector[0].status | Should -Be $status
+        $connector[0].actual.activeCount | Should -Be $active
+        $report.ready | Should -Be $ready
+        $exit | Should -Be $(if ($ready) { 0 } else { 1 })
+        if ($scenario -in 'unknown', 'active-with-transition') {
+            $connector[0].classification | Should -Be 'unknownTransitional'
+            $connector[0].actual.unknownStatuses | Should -Contain 'drainingFutureValue'
+        }
+    }
+
     It 'distinguishes an uncommitted operation from a stale marker for a committed operation' {
         $pending = [pscustomobject]@{
             operationId = 'operation-id'
