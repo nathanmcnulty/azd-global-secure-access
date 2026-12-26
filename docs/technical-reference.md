@@ -135,25 +135,32 @@ checking the Graph session and retains the combined Azure/Graph tenant check
 after the probe. Readiness reports a failed tenant consistency check and makes
 no Graph request when its configured tenant is absent or invalid.
 
-Every Graph caller requires `GSA_GRAPH_EXPECTED_ACCOUNT` and an existing
-delegated session with a matching tenant, cloud, operator, and scopes.
-`TokenCredentialType` must be `InteractiveBrowser`, which includes the
-SDK's broker-backed sessions, and `ContextScope` must be `CurrentUser` or
-`Process`. Account, environment, scopes and allowed labels use ordinal
-case-insensitive comparisons. Malformed identity metadata or scope values
-stop validation.
+Set `GSA_GRAPH_EXPECTED_ACCOUNT` privately to the exact delegated operator UPN.
+`GSA_GRAPH_ALLOW_INTERACTIVE` defaults to false and blocks both sign-in and
+requests, even for a matching cached session. The SDK can prompt during token
+refresh. Enable interaction only for an approved attended run, then turn it
+off. Consent, beta acceptance and the individual feature gates remain separate.
 
-`GSA_GRAPH_ALLOW_INTERACTIVE` defaults to false. With the flag off, GSA
-blocks before the first SDK request, even when cached metadata matches.
-Microsoft Graph PowerShell can acquire or refresh credentials during requests
-and does not expose a silent-only mode for its delegated session. The opt-in
-covers the probe and subsequent SDK requests with the existing session for the
-duration of the run. It does not authorize GSA to start a new sign-in or expand
-scopes. In Graph PowerShell 2.42.0, certain browser-launch failures cause
-the SDK to retry with device code. The public connection parameters offer no
-way to disable that fallback. GSA requires a session established through an
-approved broker or browser flow outside the command. A missing or underscoped
-session stops the run before the probe.
+1. GSA checks the expected UPN, tenant, cloud, beta acceptance and requested
+   scopes before inspecting the SDK session. It can reuse a matching delegated
+   `InteractiveBrowser` session (including broker-backed sessions) with
+   `CurrentUser` or `Process` scope. A conflicting, malformed, device-code or
+   underscoped cached context stops the run. GSA never disconnects it or
+   requests additional permissions to repair it.
+2. Only when no context exists and interaction is authorized, GSA calls
+   `Connect-MgGraph` once with the caller's existing scopes, canonical tenant
+   GUID, selected cloud, operator login hint and `Process` scope. Graph
+   PowerShell uses its normal cache, broker or browser path. In version 2.42.0
+   the SDK can fall back to device code after a browser launch failure. GSA
+   never selects that mode or starts a second login. Use a private terminal
+   without recording or redirection. Never share a sign-in prompt or code.
+3. GSA reads the SDK context again. A login hint cannot establish identity.
+   The new session must be process-scoped and delegated. Only this fresh result
+   may report `DeviceCode` instead of `InteractiveBrowser`. Both paths require
+   the expected account, tenant, cloud and all required scopes. String checks
+   use ordinal case-insensitive comparisons. If the context fails validation,
+   stop and resolve the mismatch independently before another run.
+
 [Graph SDK sign-in behavior](https://github.com/microsoftgraph/msgraph-sdk-powershell/blob/v2.42.0/src/Authentication/Authentication.Core/Utilities/AuthenticationHelpers.cs#L318-L334)
 · [Connection parameters](https://learn.microsoft.com/en-us/powershell/module/microsoft.graph.authentication/connect-mggraph)
 
@@ -161,15 +168,15 @@ Microsoft's browser credential for Graph SDK applications is a separate
 client design. It needs an approved client registration, a registered
 redirect URI and consent for that client. Passing its bearer to Graph
 PowerShell creates a caller-provided-token context, which the delegated
-session check rejects. GSA's interaction setting applies only to an existing
-broker or browser Graph PowerShell session.
+session check rejects. GSA uses the SDK's delegated user parameter set.
 [Microsoft Graph authentication providers](https://learn.microsoft.com/en-us/graph/sdks/choose-authentication-providers#interactive-provider)
 · [Graph PowerShell token parameter](https://github.com/microsoftgraph/msgraph-sdk-powershell/blob/v2.42.0/src/Authentication/Authentication/Cmdlets/ConnectMgGraph.cs#L225-L232)
 
 After validation, the helper invokes the read-only
 `GET /beta/networkAccess/forwardingProfiles` probe once. The existing
 `NetworkAccess.Read.All` or `NetworkAccess.ReadWrite.All` scope covers that
-probe. The helper requires `GSA_ACCEPT_GRAPH_BETA_TERMS` before inspecting the
+probe. GSA discards the response without following pagination. The helper
+requires `GSA_ACCEPT_GRAPH_BETA_TERMS` before inspecting the
 context, including when invoked directly. A probe failure is sanitized and
 terminal. SDK transport retries and timing are unchanged. A successful probe
 shows only that one read succeeded. Native operator identity, licensing,
@@ -226,7 +233,7 @@ The pre-provision hook supplies safe defaults for:
 | `AZURE_CLOUD_NAME` | active Azure CLI cloud | Persisted by pre-provision after endpoint validation |
 | `GSA_GRAPH_ENVIRONMENT` | `Global` for `AzureCloud`; `China` for `AzureChinaCloud` | Microsoft Graph PowerShell environment; US Government requires explicit `USGov` or `USGovDoD` because the Azure cloud alone cannot distinguish L4 from L5 |
 | `GSA_GRAPH_EXPECTED_ACCOUNT` | empty | Required expected delegated operator UPN for every Graph-enabled caller; malformed or missing values fail closed before context inspection |
-| `GSA_GRAPH_ALLOW_INTERACTIVE` | `false` | Authorizes SDK broker or browser interaction during requests made with the required existing delegated session |
+| `GSA_GRAPH_ALLOW_INTERACTIVE` | `false` | Allows SDK interaction on requests and one normal sign-in if the session is absent, including automatic last-resort fallback |
 | `GSA_ORGANIZATION_NAME` | azd environment name | Certificate organization and naming input |
 | `AZURE_PRINCIPAL_ID` | current token `oid` | Principal receiving data-plane roles |
 | `AZURE_PRINCIPAL_TYPE` | inferred | `User`, `ServicePrincipal`, or `Group` |

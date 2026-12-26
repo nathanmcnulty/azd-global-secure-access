@@ -2,7 +2,7 @@
 
 Read [docs/agent-assisted-deployment.md](docs/agent-assisted-deployment.md) and [docs/technical-reference.md](docs/technical-reference.md) before assisting with deployment.
 
-- Never use or recommend device-code authentication.
+- For an operator-approved Graph run, reuse a compatible session or use normal broker/browser sign-in. Only the SDK may fall back to device code as a last resort. Never force the flow or collect or relay a challenge.
 - Treat discovery, planning, Azure provisioning, tenant mutation, policy enforcement, and cleanup as separate authority boundaries.
 - Verify Azure and Microsoft Graph account, tenant, cloud, subscription, scopes, target IDs, feature gates, and plan freshness before any authorized write.
 - Do not infer ownership from a display name. Preserve reused and unmanaged objects.

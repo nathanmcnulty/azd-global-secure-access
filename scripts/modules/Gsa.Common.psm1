@@ -131,55 +131,95 @@ function Connect-GsaGraph {
     }
     Assert-GsaPreviewGate -Feature 'Global Secure Access Graph session probe' -Enabled $true
 
+    $comparison = [StringComparison]::OrdinalIgnoreCase
+    $targetCloud = foreach ($name in 'Global', 'USGov', 'USGovDoD', 'China') {
+        if ([string]::Equals($name, $Environment, $comparison)) { $name }
+    }
+    if (-not $targetCloud) { throw 'Invalid Microsoft Graph environment.' }
+    foreach ($scope in $Scopes) {
+        if ($scope -cnotmatch '\A[A-Za-z][A-Za-z0-9]*(?:\.[A-Za-z0-9]+)+\z') {
+            throw 'The requested Microsoft Graph scopes are invalid.'
+        }
+    }
+    # Ignore ambient defaults that could force a different authentication flow or request.
+    $PSDefaultParameterValues = @{ Disabled = $true }
     try {
-        $context = Get-MgContext -ErrorAction Stop
+        $context = Get-MgContext -ErrorAction Stop 3>$null 4>$null 5>$null 6>$null
     } catch {
         throw 'Microsoft Graph context validation failed.'
     }
-    if ($context) {
-        foreach ($field in @('TenantId', 'Environment', 'Account', 'AuthType', 'TokenCredentialType', 'ContextScope', 'Scopes')) {
-            if (-not $context.PSObject.Properties[$field]) { throw 'Microsoft Graph context validation failed.' }
+
+    # Only absence permits sign-in. Never reconnect to repair an incompatible session.
+    $startedSignIn = $null -eq $context
+    if ($startedSignIn) {
+        if (-not $AllowInteractive) { throw 'Microsoft Graph interactive authentication is not authorized.' }
+        $connection = @{
+            Scopes       = $Scopes
+            TenantId     = $targetTenant.ToString('D')
+            Environment  = $targetCloud
+            LoginHint    = $expectedAccountName
+            ContextScope = 'Process'
+            NoWelcome    = $true
         }
-        $contextTenant = [guid]::Empty
-        $comparison = [StringComparison]::OrdinalIgnoreCase
-        $contextScope = [string]$context.ContextScope
-        if ($context.TenantId -isnot [string] -or -not [guid]::TryParse($context.TenantId, [ref]$contextTenant) -or
-            $contextTenant -eq [guid]::Empty -or $context.Environment -isnot [string] -or
-            [string]::IsNullOrWhiteSpace($context.Environment) -or $context.Account -isnot [string] -or
-            -not [string]::Equals($context.Account, $expectedAccountName, $comparison) -or
-            ($context.AuthType -isnot [string] -and $context.AuthType -isnot [Enum]) -or
-            ($context.TokenCredentialType -isnot [string] -and $context.TokenCredentialType -isnot [Enum]) -or
-            ($context.ContextScope -isnot [string] -and $context.ContextScope -isnot [Enum]) -or
-            -not [string]::Equals([string]$context.AuthType, 'Delegated', $comparison) -or
-            -not [string]::Equals([string]$context.TokenCredentialType, 'InteractiveBrowser', $comparison) -or
-            (-not [string]::Equals($contextScope, 'CurrentUser', $comparison) -and
-             -not [string]::Equals($contextScope, 'Process', $comparison)) -or
-            $context.Scopes -is [string] -or $context.Scopes -isnot [System.Collections.IEnumerable]) {
-            throw 'Microsoft Graph context validation failed.'
+        try {
+            # The SDK can emit a last-resort challenge on its success stream.
+            # Keep it in the operator's terminal, outside the caller's result.
+            Connect-MgGraph @connection -ErrorAction Stop 3>$null 4>$null 5>$null 6>$null | ForEach-Object {
+                if ($_ -is [string] -and -not [Console]::IsOutputRedirected -and -not [Console]::IsInputRedirected -and
+                    $_ -match 'https://(?:www\.)?microsoft\.com/devicelogin\b') {
+                    $_ | Out-Host
+                }
+            }
+            $context = Get-MgContext -ErrorAction Stop 3>$null 4>$null 5>$null 6>$null
+        } catch {
+            throw 'Microsoft Graph sign-in or session verification failed.'
         }
-        if ($contextTenant -ne $targetTenant -or -not [string]::Equals($context.Environment, $Environment, $comparison)) {
-            throw 'The current Microsoft Graph context does not match the required tenant and cloud.'
-        }
-        $grantedScopes = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
-        foreach ($scope in $context.Scopes) {
-            if ($scope -isnot [string] -or [string]::IsNullOrWhiteSpace($scope)) { throw 'Microsoft Graph context validation failed.' }
-            $null = $grantedScopes.Add($scope)
-        }
+    }
+    if ($null -eq $context) { throw 'Microsoft Graph context validation failed.' }
+
+    # Both paths validate the actual SDK context. Only this process's fresh
+    # connection may report the SDK's automatic DeviceCode fallback.
+    foreach ($field in @('TenantId', 'Environment', 'Account', 'AuthType', 'TokenCredentialType', 'ContextScope', 'Scopes')) {
+        if (-not $context.PSObject.Properties[$field]) { throw 'Microsoft Graph context validation failed.' }
+    }
+    $contextTenant = [guid]::Empty
+    $contextScope = [string]$context.ContextScope
+    $validScope = [string]::Equals($contextScope, 'Process', $comparison) -or
+        (-not $startedSignIn -and [string]::Equals($contextScope, 'CurrentUser', $comparison))
+    $credential = [string]$context.TokenCredentialType
+    $validCredential = [string]::Equals($credential, 'InteractiveBrowser', $comparison) -or
+        ($startedSignIn -and [string]::Equals($credential, 'DeviceCode', $comparison))
+    if ($context.TenantId -isnot [string] -or -not [guid]::TryParse($context.TenantId, [ref]$contextTenant) -or
+        $contextTenant -eq [guid]::Empty -or $context.Environment -isnot [string] -or
+        [string]::IsNullOrWhiteSpace($context.Environment) -or $context.Account -isnot [string] -or
+        -not [string]::Equals($context.Account, $expectedAccountName, $comparison) -or
+        ($context.AuthType -isnot [string] -and $context.AuthType -isnot [Enum]) -or
+        ($context.TokenCredentialType -isnot [string] -and $context.TokenCredentialType -isnot [Enum]) -or
+        ($context.ContextScope -isnot [string] -and $context.ContextScope -isnot [Enum]) -or
+        -not [string]::Equals([string]$context.AuthType, 'Delegated', $comparison) -or
+        -not $validCredential -or -not $validScope -or
+        $context.Scopes -is [string] -or $context.Scopes -isnot [System.Collections.IEnumerable]) {
+        throw 'Microsoft Graph context validation failed.'
+    }
+    if ($contextTenant -ne $targetTenant -or -not [string]::Equals($context.Environment, $Environment, $comparison)) {
+        throw 'The current Microsoft Graph context does not match the required tenant and cloud.'
+    }
+    $grantedScopes = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    foreach ($scope in $context.Scopes) {
+        if ($scope -isnot [string] -or [string]::IsNullOrWhiteSpace($scope)) { throw 'Microsoft Graph context validation failed.' }
+        $null = $grantedScopes.Add($scope)
     }
 
-    # The SDK can prompt when refreshing an existing session. Initial sign-in can also fall back to device code.
+    # Even a matching cached session may prompt during SDK token acquisition.
     if (-not $AllowInteractive) {
-        throw 'Microsoft Graph requests are blocked when interactive authentication is not authorized. GSA_GRAPH_ALLOW_INTERACTIVE=true permits broker or browser authentication during the probe and subsequent requests, even with a matching cached session.'
-    }
-    if (-not $context) {
-        throw 'An existing delegated Microsoft Graph session is required. Use an approved broker or browser session for the selected account, tenant and cloud.'
+        throw 'Microsoft Graph requests are blocked when interactive authentication is not authorized. Set GSA_GRAPH_ALLOW_INTERACTIVE=true only for an approved interactive run.'
     }
     $missing = @($Scopes | Where-Object { -not $grantedScopes.Contains($_) })
     if ($missing.Count -gt 0) {
         throw "The existing Microsoft Graph session lacks required scopes: $($missing -join ', '). Use an approved session with the required permissions."
     }
     try {
-        Invoke-MgGraphRequest -Method GET -Uri '/beta/networkAccess/forwardingProfiles' -OutputType PSObject -ErrorAction Stop | Out-Null
+        Invoke-MgGraphRequest -Method GET -Uri '/beta/networkAccess/forwardingProfiles' -OutputType PSObject -ErrorAction Stop 3>$null 4>$null 5>$null 6>$null | Out-Null
     } catch {
         throw 'The Microsoft Graph delegated session failed the read-only usability probe.'
     }

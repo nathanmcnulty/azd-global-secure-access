@@ -38,7 +38,9 @@ azd init -t nathanmcnulty/azd-global-secure-access && azd up
 
 By default, this provisions an Azure resource group without changing GSA forwarding, applications, Intune profiles, certificates, or Conditional Access.
 
-Before running a Graph-enabled command, set `GSA_GRAPH_EXPECTED_ACCOUNT` to the exact delegated operator UPN. The SDK can start broker or browser authentication during a request, even with a cached session. Set `GSA_GRAPH_ALLOW_INTERACTIVE=true` only when you approve that interaction. The command requires an existing approved session with matching account, tenant, cloud, context scope, and permissions, and makes one read-only forwarding-profile probe. It stops if the session is missing or underscoped. See the [Graph session configuration](docs/technical-reference.md#configuration).
+Before running a Graph-enabled command, set `GSA_GRAPH_EXPECTED_ACCOUNT` privately to the delegated operator UPN. Review the required permissions and accept the Graph beta terms separately. Set `GSA_GRAPH_ALLOW_INTERACTIVE=true` only for an approved interactive run, even with a cached session. Leave it off for unattended runs.
+
+GSA reuses a matching broker or browser session. If no session exists, it starts normal Graph PowerShell sign-in once. The SDK may fall back to device code as a last resort. Complete sign-in in your own private terminal. GSA checks the resulting identity and permissions before one read-only forwarding-profile probe. It stops on an incompatible session or a failed probe. See [Graph session configuration](docs/technical-reference.md#graph-consent-and-operation-authority).
 
 Before provisioning, the template shows the selected environment and safety gates. For an additional Azure-only preview, run `azd provision --preview` from the initialized project.
 
