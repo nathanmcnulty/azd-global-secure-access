@@ -13,7 +13,7 @@ This template uses Semantic Versioning while it remains pre-1.0. A minor version
 7. Download the source archive from the tag workflow run and verify its provenance with `gh attestation verify <archive> --repo nathanmcnulty/azd-global-secure-access`.
 8. Create release notes from the changelog and identify beta/preview gates and production limitations prominently.
 
-Do not publish when validation is incomplete, the stack is partially merged, API maturity is uncertain, or a live deployment is required to make the release appear successful. The [tag workflow](../.github/workflows/release-attestation.yml) verifies the signed annotated tag and uploads and attests the source archive. Branch pushes and pull requests cannot start that job. Signing, creating the tag, and publishing the verified archive are separate maintainer actions.
+Do not publish when validation is incomplete, the stack is partially merged, API maturity is uncertain, or a live deployment is required to make the release appear successful. The [tag workflow](../.github/workflows/release-attestation.yml) verifies the annotated tag and uploads and attests the source archive. Branch pushes and pull requests cannot start that job. Create the annotated tag on the tested commit. Local signing is optional.
 
 ## Changelog policy
 
