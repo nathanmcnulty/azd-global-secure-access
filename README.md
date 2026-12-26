@@ -20,8 +20,8 @@ This template helps an administrator:
 Install [Azure Developer CLI](https://learn.microsoft.com/azure/developer/azure-developer-cli/install-azd), [Azure CLI](https://learn.microsoft.com/cli/azure/install-azure-cli), and PowerShell 7.6 or later. The guided hooks use `Az.Accounts` and `Microsoft.Graph.Authentication` when you enable certificate or Graph operations:
 
 ```powershell
-Install-Module Az.Accounts -Scope CurrentUser
-Install-Module Microsoft.Graph.Authentication -Scope CurrentUser
+Install-Module Az.Accounts -RequiredVersion 5.5.5 -Scope CurrentUser
+Install-Module Microsoft.Graph.Authentication -RequiredVersion 2.42.0 -Scope CurrentUser
 ```
 
 Use an Azure operator who can deploy resources and create role assignments. Optional tenant features require the corresponding Global Secure Access, Application, Intune, or Security administrator role and GSA/Intune licensing. Some environments already have the required Microsoft Graph permissions consented. If Graph consent has not been completed previously, the deployment may require a **Global Administrator or Privileged Role Administrator**. Quick Access and Private Access also require an existing connector group with at least one active connector; this template does not install a connector.

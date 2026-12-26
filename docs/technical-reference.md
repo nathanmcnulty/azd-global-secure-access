@@ -85,8 +85,8 @@ The default is the Azure resource group. The following resources are conditional
 - Pester 6.2.0 and PSScriptAnalyzer 1.25.0 for the repository validation commands
 
 ```powershell
-Install-Module Az.Accounts -Scope CurrentUser
-Install-Module Microsoft.Graph.Authentication -Scope CurrentUser
+Install-Module Az.Accounts -RequiredVersion 5.5.5 -Scope CurrentUser
+Install-Module Microsoft.Graph.Authentication -RequiredVersion 2.42.0 -Scope CurrentUser
 Install-Module Pester -RequiredVersion 6.2.0 -Scope CurrentUser
 Install-Module PSScriptAnalyzer -RequiredVersion 1.25.0 -Scope CurrentUser
 ```
