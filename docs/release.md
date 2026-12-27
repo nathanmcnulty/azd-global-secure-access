@@ -21,3 +21,9 @@ Do not publish when validation is incomplete, the stack is partially merged, API
 - Group entries under Added, Changed, Fixed, Security, Deprecated, or Removed as applicable.
 - Describe safety boundaries and operator-visible behavior, not only implementation details.
 - Never imply that a preview Graph API, diagnostic category, or tenant capability is generally available merely because a fixture or test covers its schema.
+
+## Optional update notice
+
+The source release artifact can also contain an independently attested update
+notice. Follow the [upgrade and notice guide](solution-upgrades.md) to opt in
+through the tag annotation and verify the notice alongside the source archive.

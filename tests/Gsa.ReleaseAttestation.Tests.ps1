@@ -21,14 +21,17 @@ Describe 'Release attestation workflow boundaries' {
         $script:releaseWorkflow | Should -Match '--deny-self-hosted-runners'
     }
 
-    It 'uploads and attests the same archive using only full action pins' {
+    It 'uploads the attested archive and optional attested notice using full action pins' {
         $actions = [regex]::Matches($script:releaseWorkflow, '(?m)^\s+uses: (\S+)')
-        $actions.Count | Should -Be 3
+        $actions.Count | Should -Be 4
         foreach ($action in $actions) {
             $action.Groups[1].Value | Should -Match '^actions/(checkout|upload-artifact|attest)@[a-f0-9]{40}$'
         }
-        $script:releaseWorkflow | Should -Match '(?m)^          path: \$\{\{ steps\.bundle\.outputs\.path \}\}'
+        $script:releaseWorkflow | Should -Match '(?m)^          path: \|\r?\n            \$\{\{ steps\.bundle\.outputs\.path \}\}\r?\n            \$\{\{ steps\.update_notice\.outputs\.path \}\}'
         $script:releaseWorkflow | Should -Match '(?m)^          subject-path: \$\{\{ steps\.bundle\.outputs\.path \}\}'
+        $script:releaseWorkflow | Should -Match '(?m)^          subject-path: \$\{\{ steps\.update_notice\.outputs\.path \}\}'
+        $script:releaseWorkflow.IndexOf('Attest solution update notice') |
+            Should -BeLessThan $script:releaseWorkflow.IndexOf('Upload source release bundle')
     }
 }
 
@@ -215,7 +218,8 @@ tar -xOf "$archive" reference-v1.2.3/payload.txt > "$FIXTURE_ROOT/bundled-payloa
         $result = Invoke-ReleaseProducerFixture
         $result.ExitCode | Should -Be 0 -Because $result.Output
         $commit = Get-Content (Join-Path $result.Root 'expected-commit.txt')
-        Get-Content (Join-Path $result.Root 'verify.outputs') | Should -Be "commit=$commit"
+        $tagObject = Get-Content (Join-Path $result.Root 'expected-tag-object.txt')
+        Get-Content (Join-Path $result.Root 'verify.outputs') | Should -Be @("commit=$commit", "tag_object=$tagObject")
         Get-Content (Join-Path $result.Root 'archived-commit.txt') | Should -Be $commit
         Get-Content (Join-Path $result.Root 'bundled-payload.txt') | Should -Be 'reviewed release'
         $calls = @(Get-Content (Join-Path $result.Root 'api.calls'))
