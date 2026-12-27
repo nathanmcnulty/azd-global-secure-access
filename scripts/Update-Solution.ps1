@@ -96,9 +96,9 @@ try {
     git @projectGit apply --check -- $patch
     if ($Apply) {
         git @projectGit apply -- $patch
-        Write-Host 'Local source updated. Review the changed files and release guidance before deploying.'
+        Write-Information -InformationAction Continue 'Local source updated. Review the changed files and release guidance before deploying.'
     } else {
-        Write-Host 'Preview only. Review permissions and migration notes, then repeat with -Apply.'
+        Write-Information -InformationAction Continue 'Preview only. Review permissions and migration notes, then repeat with -Apply.'
     }
 } finally {
     Remove-Item -LiteralPath $scratch.FullName -Recurse -Force
