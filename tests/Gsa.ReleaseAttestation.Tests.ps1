@@ -5,25 +5,39 @@ BeforeAll {
 Describe 'Release attestation workflow boundaries' {
     It 'only schedules new version-tag pushes and scopes release permissions to the guarded job' {
         $script:releaseWorkflow | Should -Match '(?m)^on:\r?\n  push:\r?\n    tags:\r?\n      - ''v\*''\r?\n\r?\npermissions: \{\}$'
-        $script:releaseWorkflow | Should -Match '(?m)^    if: github\.event_name == ''push'' && github\.event\.created == true && startsWith\(github\.ref, ''refs/tags/v''\) && !contains\(github\.ref_name, ''/''\)$'
+        $script:releaseWorkflow | Should -Match '(?m)^    if: github\.ref_protected && github\.event_name == ''push'' && github\.event\.created == true && startsWith\(github\.ref, ''refs/tags/v''\) && !contains\(github\.ref_name, ''/''\)$'
         $script:releaseWorkflow | Should -Match '(?m)^    permissions:\r?\n      contents: read\r?\n      id-token: write\r?\n      attestations: write\r?$'
         $script:releaseWorkflow | Should -Not -Match 'contents: write|secrets\.|gh release|workflow_dispatch|pull_request'
     }
 
-    It 'uploads and attests the same archive using only full action pins' {
+    It 'verifies exact archive provenance before uploading' {
+        $script:releaseWorkflow.IndexOf('Generate SLSA provenance attestation') |
+            Should -BeLessThan $script:releaseWorkflow.IndexOf('Verify the attested source archive')
+        $script:releaseWorkflow.IndexOf('Verify the attested source archive') |
+            Should -BeLessThan $script:releaseWorkflow.IndexOf('Upload source release bundle')
+        $script:releaseWorkflow | Should -Match 'ATTESTATION_BUNDLE: \$\{\{ steps\.attest\.outputs\.bundle-path \}\}'
+        $script:releaseWorkflow | Should -Match '--source-ref "\$\{GITHUB_REF\}" --source-digest "\$\{VERIFIED_COMMIT\}"'
+        $script:releaseWorkflow | Should -Match '--signer-digest "\$\{VERIFIED_COMMIT\}"'
+        $script:releaseWorkflow | Should -Match '--deny-self-hosted-runners'
+    }
+
+    It 'uploads the attested archive and optional attested notice using full action pins' {
         $actions = [regex]::Matches($script:releaseWorkflow, '(?m)^\s+uses: (\S+)')
-        $actions.Count | Should -Be 3
+        $actions.Count | Should -Be 4
         foreach ($action in $actions) {
             $action.Groups[1].Value | Should -Match '^actions/(checkout|upload-artifact|attest)@[a-f0-9]{40}$'
         }
-        $script:releaseWorkflow | Should -Match '(?m)^          path: \$\{\{ steps\.bundle\.outputs\.path \}\}'
+        $script:releaseWorkflow | Should -Match '(?m)^          path: \|\r?\n            \$\{\{ steps\.bundle\.outputs\.path \}\}\r?\n            \$\{\{ steps\.update_notice\.outputs\.path \}\}'
         $script:releaseWorkflow | Should -Match '(?m)^          subject-path: \$\{\{ steps\.bundle\.outputs\.path \}\}'
+        $script:releaseWorkflow | Should -Match '(?m)^          subject-path: \$\{\{ steps\.update_notice\.outputs\.path \}\}'
+        $script:releaseWorkflow.IndexOf('Attest solution update notice') |
+            Should -BeLessThan $script:releaseWorkflow.IndexOf('Upload source release bundle')
     }
 }
 
 Describe 'Release attestation output wiring' {
     It 'passes only the verified commit output to the archive step' {
-        $verification = [regex]::Match($script:releaseWorkflow, '(?s)- name: Verify signed annotated tag.*?(?=\r?\n      - name:)').Value
+        $verification = [regex]::Match($script:releaseWorkflow, '(?s)- name: Verify annotated tag.*?(?=\r?\n      - name:)').Value
         $bundle = [regex]::Match($script:releaseWorkflow, '(?s)- name: Create deterministic source release bundle.*?(?=\r?\n      - name:)').Value
         $verification | Should -Match '(?m)^        id: verify_tag$'
         $verification | Should -Match 'echo "commit=\$\{tag_commit\}" >> "\$\{GITHUB_OUTPUT\}"'
@@ -39,7 +53,7 @@ Describe 'Release attestation producer offline execution' -Skip:(-not $IsLinux) 
     BeforeAll {
         $steps = @{}
         foreach ($step in @{
-            'verify.sh' = 'Verify signed annotated tag'
+            'verify.sh' = 'Verify annotated tag'
             'bundle.sh' = 'Create deterministic source release bundle'
         }.GetEnumerator()) {
             $pattern = '(?s)- name: ' + [regex]::Escape($step.Value) + '.*?run: \|\r?\n(?<code>.*?)(?=\r?\n      - name:|\z)'
@@ -97,7 +111,7 @@ printf '%s\n' "$tag_sha" > "$FIXTURE_ROOT/expected-tag-object.txt"
 jq -n --arg ref "$GITHUB_REF" --arg sha "$tag_sha" --slurpfile overrides "$FIXTURE_ROOT/overrides.json" \
     '{ref:$ref,object:{type:"tag",sha:$sha}} * $overrides[0].ref' > "$FIXTURE_ROOT/ref.json"
 jq -n --arg tag "$tag" --arg sha "$tag_sha" --arg commit "$release_commit" --slurpfile overrides "$FIXTURE_ROOT/overrides.json" \
-    '{sha:$sha,tag:$tag,object:{type:"commit",sha:$commit},verification:{verified:true}} * $overrides[0].tag' > "$FIXTURE_ROOT/tag.json"
+    '{sha:$sha,tag:$tag,object:{type:"commit",sha:$commit},verification:{verified:false}} * $overrides[0].tag' > "$FIXTURE_ROOT/tag.json"
 
 # A shell function shadows gh completely; unexpected requests fail instead of
 # falling through to an installed CLI or contacting a service.
@@ -204,7 +218,8 @@ tar -xOf "$archive" reference-v1.2.3/payload.txt > "$FIXTURE_ROOT/bundled-payloa
         $result = Invoke-ReleaseProducerFixture
         $result.ExitCode | Should -Be 0 -Because $result.Output
         $commit = Get-Content (Join-Path $result.Root 'expected-commit.txt')
-        Get-Content (Join-Path $result.Root 'verify.outputs') | Should -Be "commit=$commit"
+        $tagObject = Get-Content (Join-Path $result.Root 'expected-tag-object.txt')
+        Get-Content (Join-Path $result.Root 'verify.outputs') | Should -Be @("commit=$commit", "tag_object=$tagObject")
         Get-Content (Join-Path $result.Root 'archived-commit.txt') | Should -Be $commit
         Get-Content (Join-Path $result.Root 'bundled-payload.txt') | Should -Be 'reviewed release'
         $calls = @(Get-Content (Join-Path $result.Root 'api.calls'))
@@ -238,10 +253,6 @@ tar -xOf "$archive" reference-v1.2.3/payload.txt > "$FIXTURE_ROOT/bundled-payloa
         @{ Name = 'nested tag'; Tag = @{ object = @{ type = 'tag' } } }
         @{ Name = 'tree target'; Tag = @{ object = @{ type = 'tree' } } }
         @{ Name = 'missing target type'; Tag = @{ object = @{ type = $null } } }
-        @{ Name = 'unverified signature'; Tag = @{ verification = @{ verified = $false } } }
-        @{ Name = 'string verified flag'; Tag = @{ verification = @{ verified = 'true' } } }
-        @{ Name = 'numeric verified flag'; Tag = @{ verification = @{ verified = 1 } } }
-        @{ Name = 'missing verified flag'; Tag = @{ verification = @{ verified = $null } } }
         @{ Name = 'short commit SHA'; Tag = @{ object = @{ sha = 'abcdef0' } } }
         @{ Name = 'nonhex commit SHA'; Tag = @{ object = @{ sha = ('g' * 40) } } }
         @{ Name = 'uppercase commit SHA'; Tag = @{ object = @{ sha = ('A' * 40) } } }

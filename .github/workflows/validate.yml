@@ -63,7 +63,7 @@ jobs:
       - name: Build Bicep
         env:
           AZURE_BICEP_USE_BINARY_FROM_PATH: "false"
-          BICEP_VERSION: "0.42.1"
+          BICEP_VERSION: "0.46.1"
         run: |
           az bicep install --version "v$BICEP_VERSION"
           installed=$(az bicep version)
