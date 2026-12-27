@@ -10,6 +10,17 @@ Describe 'Release attestation workflow boundaries' {
         $script:releaseWorkflow | Should -Not -Match 'contents: write|secrets\.|gh release|workflow_dispatch|pull_request'
     }
 
+    It 'verifies exact archive provenance before uploading' {
+        $script:releaseWorkflow.IndexOf('Generate SLSA provenance attestation') |
+            Should -BeLessThan $script:releaseWorkflow.IndexOf('Verify the attested source archive')
+        $script:releaseWorkflow.IndexOf('Verify the attested source archive') |
+            Should -BeLessThan $script:releaseWorkflow.IndexOf('Upload source release bundle')
+        $script:releaseWorkflow | Should -Match 'ATTESTATION_BUNDLE: \$\{\{ steps\.attest\.outputs\.bundle-path \}\}'
+        $script:releaseWorkflow | Should -Match '--source-ref "\$\{GITHUB_REF\}" --source-digest "\$\{VERIFIED_COMMIT\}"'
+        $script:releaseWorkflow | Should -Match '--signer-digest "\$\{VERIFIED_COMMIT\}"'
+        $script:releaseWorkflow | Should -Match '--deny-self-hosted-runners'
+    }
+
     It 'uploads and attests the same archive using only full action pins' {
         $actions = [regex]::Matches($script:releaseWorkflow, '(?m)^\s+uses: (\S+)')
         $actions.Count | Should -Be 3
